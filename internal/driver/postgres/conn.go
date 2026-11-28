@@ -206,6 +206,9 @@ func (c *pgConn) ServerVersion(ctx context.Context) (string, error) {
 // Meta 返回元数据读取器。
 func (c *pgConn) Meta() driver.MetadataReader { return &pgMeta{conn: c} }
 
+// Schema 返回表结构编辑器。
+func (c *pgConn) Schema() driver.SchemaEditor { return &pgSchema{conn: c} }
+
 // typeName 返回 OID 对应的 PG 类型名（带缓存）。
 func (c *pgConn) typeName(oid uint32) string {
 	c.oidMu.Lock()

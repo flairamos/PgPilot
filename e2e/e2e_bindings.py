@@ -397,9 +397,117 @@ def main():
 
     # 剪贴板族（前端能力，此处验证数据 API 已覆盖）
 
+    # ---- M9 表结构设计 ----
+    st = call("schemaservice", "Structure", mid("schemaservice", "Structure"),
+              [conn_id, "postgres", "public", "e2e_users"])
+    check("Schema Structure", isinstance(st, dict) and len(st.get("columns") or []) == 4
+          and st.get("columns")[0].get("isPk") is True and st.get("editable") is True, str(st)[:300])
+
+    pv = call("schemaservice", "PreviewTableChanges", mid("schemaservice", "PreviewTableChanges"),
+              [conn_id, "postgres", {
+                  "schema": "public", "table": "e2e_users",
+                  "columns": [{"action": "add", "name": "age", "type": "integer", "nullable": True}],
+                  "indexes": [{"action": "add", "name": "e2e_users_email_ix", "unique": True, "columns": ["email"]}],
+                  "constraints": [{"action": "add", "name": "e2e_users_age_ck", "type": "c", "checkExpr": "age IS NULL OR age >= 0"}],
+              }])
+    check("Schema 预览生成 DDL", isinstance(pv, dict) and len(pv.get("statements") or []) >= 3
+          and not pv.get("destructive"), str(pv)[:400])
+
+    applied = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+                   [conn_id, "postgres", {
+                       "schema": "public", "table": "e2e_users",
+                       "columns": [{"action": "add", "name": "age", "type": "integer", "nullable": True}],
+                       "indexes": [{"action": "add", "name": "e2e_users_email_ix", "unique": True, "columns": ["email"]}],
+                       "constraints": [{"action": "add", "name": "e2e_users_age_ck", "type": "c", "checkExpr": "age IS NULL OR age >= 0"}],
+                   }])
+    check("Schema 应用变更", isinstance(applied, dict) and applied.get("error") is None and applied.get("failedIndex") == -1,
+          str(applied)[:300])
+    st = call("schemaservice", "Structure", mid("schemaservice", "Structure"),
+              [conn_id, "postgres", "public", "e2e_users"])
+    check("Schema 变更后列/索引/约束", len(st.get("columns") or []) == 5
+          and any(i.get("name") == "e2e_users_email_ix" for i in st.get("indexes") or [])
+          and any(c.get("name") == "e2e_users_age_ck" for c in (st.get("constraints") or [])), str(st)[:400])
+
+    rejected = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+                    [conn_id, "postgres", {
+                        "schema": "public", "table": "e2e_users",
+                        "columns": [{"action": "drop", "original": "age"}],
+                    }])
+    check("Schema 破坏性变更需确认", "confirm_required" in str(rejected) or "确认" in str(rejected), str(rejected)[:200])
+
+    dropped = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+                   [conn_id, "postgres", {
+                       "schema": "public", "table": "e2e_users", "confirmDestructive": True,
+                       "columns": [{"action": "drop", "original": "age"}],
+                   }])
+    check("Schema 确认后删除列", isinstance(dropped, dict) and dropped.get("error") is None, str(dropped)[:200])
+
+    # 执行期失败回滚：新增列 + 与现有数据冲突的 CHECK。
+    failed = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+                  [conn_id, "postgres", {
+                      "schema": "public", "table": "e2e_users",
+                      "columns": [{"action": "add", "name": "tmp_col", "type": "integer", "nullable": True}],
+                      "constraints": [{"action": "add", "name": "e2e_users_neg_ck", "type": "c", "checkExpr": "id < 0"}],
+                  }])
+    check("Schema 执行失败报告", isinstance(failed, dict) and failed.get("error") is not None and failed.get("failedIndex", -1) >= 0,
+          str(failed)[:300])
+    st = call("schemaservice", "Structure", mid("schemaservice", "Structure"),
+              [conn_id, "postgres", "public", "e2e_users"])
+    check("Schema 失败整体回滚", not any(c.get("name") == "tmp_col" for c in st.get("columns") or []), str(st)[:300])
+
+    created = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+                   [conn_id, "postgres", {
+                       "schema": "public",
+                       "newTable": {"name": "e2e_schema_created", "comment": "M9 建表",
+                                    "columns": [{"name": "id", "type": "bigint", "nullable": False},
+                                                {"name": "label", "type": "text", "nullable": True}],
+                                    "primaryKey": ["id"]},
+                   }])
+    check("Schema 新建表", isinstance(created, dict) and created.get("error") is None, str(created)[:300])
+    stn = call("schemaservice", "Structure", mid("schemaservice", "Structure"),
+               [conn_id, "postgres", "public", "e2e_schema_created"])
+    check("Schema 新建表结构", stn.get("comment") == "M9 建表" and len(stn.get("columns") or []) == 2, str(stn)[:300])
+
+    # 表级操作：清空 → 重命名 → 删除。
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql": "INSERT INTO e2e_schema_created (id, label) VALUES (1, 'x')", "maxRows": 10}])
+    trunc = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+                 [conn_id, "postgres", {"schema": "public", "table": "e2e_schema_created",
+                                        "truncate": True, "confirmDestructive": True}])
+    cnt = call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+               [{"sessionId": sid, "sql": "SELECT count(*) AS n FROM e2e_schema_created", "maxRows": 10}])
+    check("Schema 清空表", isinstance(trunc, dict) and trunc.get("error") is None
+          and cnt["statements"][0]["rows"][0][0] == "0", str(trunc)[:160] + str(cnt)[:120])
+
+    ren = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+               [conn_id, "postgres", {"schema": "public", "table": "e2e_schema_created",
+                                      "renameTable": "e2e_schema_renamed", "confirmDestructive": True}])
+    st_ren = call("schemaservice", "Structure", mid("schemaservice", "Structure"),
+                  [conn_id, "postgres", "public", "e2e_schema_renamed"])
+    check("Schema 重命名表", isinstance(ren, dict) and ren.get("error") is None
+          and st_ren.get("table") == "e2e_schema_renamed", str(ren)[:160] + str(st_ren)[:160])
+
+    drp = call("schemaservice", "ApplyTableChanges", mid("schemaservice", "ApplyTableChanges"),
+               [conn_id, "postgres", {"schema": "public", "table": "e2e_schema_renamed",
+                                      "dropTable": True, "confirmDestructive": True}])
+    gone = call("schemaservice", "Structure", mid("schemaservice", "Structure"),
+                [conn_id, "postgres", "public", "e2e_schema_renamed"])
+    check("Schema 删除表", isinstance(drp, dict) and drp.get("error") is None and "不存在" in str(gone), str(drp)[:160] + str(gone)[:120])
+
+    bad_type = call("schemaservice", "PreviewTableChanges", mid("schemaservice", "PreviewTableChanges"),
+                    [conn_id, "postgres", {"schema": "public", "table": "e2e_users",
+                                           "columns": [{"action": "add", "name": "x", "type": "not_a_real_type"}]}])
+    check("Schema 拒绝未知类型", "未知列类型" in str(bad_type), str(bad_type)[:160])
+
+    props = call("schemaservice", "DatabaseProperties", mid("schemaservice", "DatabaseProperties"),
+                 [conn_id, "postgres"])
+    check("Schema 数据库属性", isinstance(props, dict) and props.get("name") == "postgres" and props.get("size"), str(props)[:250])
+    types = call("schemaservice", "ListTypes", mid("schemaservice", "ListTypes"), [conn_id, "postgres"])
+    check("Schema 用户类型列表", isinstance(types, list), str(types)[:150])
+
     # ---- 清理 ----
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
-         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv;", "maxRows": 10}])
+         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_schema_created; DROP TABLE IF EXISTS e2e_schema_renamed; DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv;", "maxRows": 10}])
     call("sessionservice", "CloseSession", mid("sessionservice", "CloseSession"), [sid])
     call("connectionservice", "Disconnect", mid("connectionservice", "Disconnect"), [conn_id])
     call("connectionservice", "Delete", mid("connectionservice", "Delete"), [conn_id, True])

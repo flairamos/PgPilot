@@ -67,6 +67,8 @@ type Connection interface {
 	ServerVersion(ctx context.Context) (string, error)
 	// Meta 返回元数据读取器。
 	Meta() MetadataReader
+	// Schema 返回表结构编辑器。
+	Schema() SchemaEditor
 	// IsClosed 连接是否已被关闭（如手动断开或网络中断）。
 	IsClosed() bool
 }

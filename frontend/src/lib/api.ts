@@ -6,14 +6,17 @@ import * as sessionService from '../../bindings/github.com/pgpilot/pgpilot/inter
 import * as historyService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/historyservice';
 import * as exportService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/exportservice';
 import * as csvService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/csvservice';
+import * as schemaService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/schemaservice';
 import * as dialogService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/dialogservice';
 import * as appService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/app.js';
 import type {
   BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, CsvExportOptions,
   CsvExportRequest, CsvImportOptions, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
-  DatabaseInfo, DraftTab, ExecRequest, ExecResultSummary, ExplainRoot, ExportRequest, FileFilter,
+  ColumnChange, ConstraintChange, DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
+  ExecResultSummary, ExplainRoot, ExportRequest, FileFilter, IndexChange, NewTableSpec,
   GridFilter, HistoryEntry, ImportPreview, ImportReport, RiskCheckResult,
-  SearchObject, SessionInfo, Settings, TestResult, ValueCount,
+  SearchObject, SessionInfo, Settings, TableChangePreview, TableChangeReport, TableChangeRequest,
+  TableStructure, TestResult, TypeInfo, ValueCount,
 } from './types';
 
 // 统一错误提取：Wails 服务错误以字符串拒绝。
@@ -54,6 +57,18 @@ export const api = {
   openDatabase: (id: string, database: string): Promise<void> => connService.OpenDatabase(id, database),
   closeDatabase: (id: string, database: string): Promise<void> => connService.CloseDatabase(id, database),
   hasCredential: (id: string): Promise<boolean> => connService.HasCredential(id),
+
+  // 表结构设计（M9）
+  schemaStructure: (connId: string, db: string, schema: string, table: string): Promise<TableStructure> =>
+    schemaService.Structure(connId, db, schema, table) as unknown as Promise<TableStructure>,
+  previewTableChanges: (connId: string, db: string, req: TableChangeRequest): Promise<TableChangePreview> =>
+    schemaService.PreviewTableChanges(connId, db, req as never) as unknown as Promise<TableChangePreview>,
+  applyTableChanges: (connId: string, db: string, req: TableChangeRequest): Promise<TableChangeReport> =>
+    schemaService.ApplyTableChanges(connId, db, req as never) as unknown as Promise<TableChangeReport>,
+  databaseProperties: (connId: string, db: string): Promise<DatabaseProperties> =>
+    schemaService.DatabaseProperties(connId, db) as unknown as Promise<DatabaseProperties>,
+  listTypes: (connId: string, db: string): Promise<TypeInfo[]> =>
+    schemaService.ListTypes(connId, db) as unknown as Promise<TypeInfo[]>,
 
   // 对象树
   schemas: (connId: string, db: string): Promise<string[]> =>

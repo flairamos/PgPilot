@@ -8,6 +8,7 @@ import * as ConnectionService from "./connectionservice.js";
 import * as DialogService from "./dialogservice.js";
 import * as ExportService from "./exportservice.js";
 import * as HistoryService from "./historyservice.js";
+import * as SchemaService from "./schemaservice.js";
 import * as SessionService from "./sessionservice.js";
 import * as TreeService from "./treeservice.js";
 export {
@@ -17,6 +18,7 @@ export {
     DialogService,
     ExportService,
     HistoryService,
+    SchemaService,
     SessionService,
     TreeService
 };

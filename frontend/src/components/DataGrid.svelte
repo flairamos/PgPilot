@@ -3,7 +3,7 @@
   // 浏览/排序/筛选（SQL 重查）、编辑暂存、提交回滚（F-G01~G08）。
   import { onMount } from 'svelte';
   import { t } from '../i18n/zh-cn';
-  import { tabStore } from '../stores/tabs.svelte';
+  import { tabStore, createDetailTab } from '../stores/tabs.svelte';
   import { api, errText } from '../lib/api';
   import { appState, toast } from '../stores/app.svelte';
   import JsonViewer from './JsonViewer.svelte';
@@ -588,6 +588,7 @@
     <button class="small" onclick={() => void load()} disabled={loading}>⟳ {i.grid.reload}</button>
     <button class="small" onclick={() => openTransfer('import')} title={i.io.importData}>⤓ {i.io.csvImportShort}</button>
     <button class="small" onclick={() => openTransfer('export')} title={i.io.exportData}>⤒ {i.io.csvExportShort}</button>
+    <button class="small" onclick={() => createDetailTab(grid.connId, grid.database, grid.schema, grid.table, 'table')}>🧱 {i.grid.structure}</button>
     <input
       class="quick-filter"
       bind:this={quickInput}

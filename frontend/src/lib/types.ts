@@ -156,6 +156,152 @@ export interface ConstraintInfo {
   isDeferrable: boolean;
 }
 
+export interface ColumnStructure {
+  name: string;
+  dataType: string;
+  nullable: boolean;
+  default?: string;
+  comment?: string;
+  identity?: string; // a=ALWAYS d=BY DEFAULT
+  generated?: string; // s=STORED
+  collation?: string;
+  position: number;
+  isPk?: boolean;
+}
+
+export interface TableStats {
+  liveTuples: number;
+  deadTuples: number;
+  lastVacuum?: string;
+  lastAutovacuum?: string;
+  lastAnalyze?: string;
+  lastAutoanalyze?: string;
+}
+
+export interface TableStructure {
+  schema: string;
+  table: string;
+  kind: string;
+  owner: string;
+  comment?: string;
+  rowEstimate: number;
+  totalBytes: number;
+  tableBytes: number;
+  indexBytes: number;
+  toastBytes: number;
+  columns: ColumnStructure[];
+  indexes: IndexInfo[];
+  constraints: ConstraintInfo[];
+  stats: TableStats;
+  editable: boolean;
+}
+
+export interface NewColumn {
+  name: string;
+  type: string;
+  nullable: boolean;
+  default?: string;
+  comment?: string;
+}
+
+export interface NewTableSpec {
+  name: string;
+  comment?: string;
+  columns: NewColumn[];
+  primaryKey?: string[];
+  indexes?: IndexChange[];
+}
+
+export interface ColumnChange {
+  action: 'add' | 'alter' | 'drop';
+  original?: string;
+  name: string;
+  type?: string;
+  nullable?: boolean | null;
+  default?: string | null;
+  comment?: string | null;
+  using?: string;
+}
+
+export interface IndexChange {
+  action: 'add' | 'drop';
+  name?: string;
+  unique?: boolean;
+  method?: string;
+  columns?: string[];
+  where?: string;
+}
+
+export interface ConstraintChange {
+  action: 'add' | 'drop';
+  name: string;
+  type?: string;
+  columns?: string[];
+  foreignSchema?: string;
+  foreignTable?: string;
+  foreignColumns?: string[];
+  checkExpr?: string;
+  onDelete?: string;
+  onUpdate?: string;
+  deferrable?: boolean;
+}
+
+export interface TableChangeRequest {
+  schema: string;
+  table?: string;
+  newTable?: NewTableSpec;
+  columns?: ColumnChange[];
+  indexes?: IndexChange[];
+  constraints?: ConstraintChange[];
+  renameTable?: string;
+  truncate?: boolean;
+  restartIdentity?: boolean;
+  dropTable?: boolean;
+  confirmDestructive?: boolean;
+}
+
+export interface DDLStatement {
+  sql: string;
+  description: string;
+  destructive?: boolean;
+}
+
+export interface ChangeWarning {
+  level: string; // info/warn
+  message: string;
+}
+
+export interface TableChangePreview {
+  statements: DDLStatement[];
+  warnings: ChangeWarning[];
+  destructive: boolean;
+}
+
+export interface TableChangeReport {
+  executed: number;
+  durationMs: number;
+  statements: string[];
+  failedIndex: number;
+  error?: ErrorInfo;
+}
+
+export interface DatabaseProperties {
+  name: string;
+  owner: string;
+  encoding: string;
+  collate: string;
+  ctype: string;
+  connLimit: number;
+  size: string;
+  comment?: string;
+}
+
+export interface TypeInfo {
+  schema: string;
+  name: string;
+  kind: string;
+}
+
 export interface SequenceInfo {
   schema: string;
   name: string;

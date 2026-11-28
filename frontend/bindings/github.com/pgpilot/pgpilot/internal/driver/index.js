@@ -5,6 +5,16 @@
 import * as $models from "./models.js";
 
 /**
+ * ChangeWarning 变更风险提示。
+ * @typedef {$models.ChangeWarning} ChangeWarning
+ */
+
+/**
+ * ColumnChange 列变更。alter 支持同时改名与修改类型/属性。
+ * @typedef {$models.ColumnChange} ColumnChange
+ */
+
+/**
  * ColumnDesc 描述结果集或表的一列。
  * @typedef {$models.ColumnDesc} ColumnDesc
  */
@@ -15,8 +25,28 @@ import * as $models from "./models.js";
  */
 
 /**
+ * ColumnStructure 列的完整结构定义。
+ * @typedef {$models.ColumnStructure} ColumnStructure
+ */
+
+/**
+ * ConstraintChange 约束变更。
+ * @typedef {$models.ConstraintChange} ConstraintChange
+ */
+
+/**
  * ConstraintInfo 描述一个约束。
  * @typedef {$models.ConstraintInfo} ConstraintInfo
+ */
+
+/**
+ * DDLStatement 预览中的单条 DDL。
+ * @typedef {$models.DDLStatement} DDLStatement
+ */
+
+/**
+ * DatabaseProperties 数据库属性。
+ * @typedef {$models.DatabaseProperties} DatabaseProperties
  */
 
 /**
@@ -40,8 +70,23 @@ import * as $models from "./models.js";
  */
 
 /**
+ * IndexChange 索引变更。
+ * @typedef {$models.IndexChange} IndexChange
+ */
+
+/**
  * IndexInfo 描述一个索引。
  * @typedef {$models.IndexInfo} IndexInfo
+ */
+
+/**
+ * NewColumn 新建表的列定义。
+ * @typedef {$models.NewColumn} NewColumn
+ */
+
+/**
+ * NewTableSpec 新建表定义。
+ * @typedef {$models.NewTableSpec} NewTableSpec
  */
 
 /**
@@ -70,13 +115,43 @@ import * as $models from "./models.js";
  */
 
 /**
+ * TableChangePreview 变更预览。
+ * @typedef {$models.TableChangePreview} TableChangePreview
+ */
+
+/**
+ * TableChangeReport 变更执行报告。
+ * @typedef {$models.TableChangeReport} TableChangeReport
+ */
+
+/**
+ * TableChangeRequest 表变更请求。NewTable 非空时仅建表。
+ * @typedef {$models.TableChangeRequest} TableChangeRequest
+ */
+
+/**
  * TableInfo 描述一张表/视图类对象。
  * @typedef {$models.TableInfo} TableInfo
  */
 
 /**
+ * TableStats 表统计信息（pg_stat_user_tables，可能为空）。
+ * @typedef {$models.TableStats} TableStats
+ */
+
+/**
+ * TableStructure 表结构快照。
+ * @typedef {$models.TableStructure} TableStructure
+ */
+
+/**
  * TriggerInfo 描述一个触发器。
  * @typedef {$models.TriggerInfo} TriggerInfo
+ */
+
+/**
+ * TypeInfo 可用的用户类型（枚举/域/复合）。
+ * @typedef {$models.TypeInfo} TypeInfo
  */
 
 /**

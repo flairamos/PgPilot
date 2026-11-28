@@ -6,6 +6,9 @@
   import { createSqlTab, createGridTab, createDetailTab } from '../stores/tabs.svelte';
   import { toast } from '../stores/app.svelte';
   import ContextMenu from './ContextMenu.svelte';
+  import PromptDialog from './PromptDialog.svelte';
+  import CreateTableDialog from './CreateTableDialog.svelte';
+  import DatabaseInfoDialog from './DatabaseInfoDialog.svelte';
   import type { FunctionInfo, SequenceInfo, TableInfo } from '../lib/types';
 
   const i = $derived(t());
@@ -42,6 +45,9 @@
   let ctxMenu = $state<{ items: import('./ContextMenu.svelte').MenuItem[]; x: number; y: number } | null>(null);
   let newDbDialog = $state(false);
   let newSchemaDialog = $state(false);
+  let tableCreate = $state<{ connId: string; database: string; schema: string } | null>(null);
+  let dbInfo = $state<{ connId: string; database: string } | null>(null);
+  let renameTarget = $state<TreeNode | null>(null);
 
   let dbForm = $state({ name: '', owner: '', encoding: '' });
   let schemaForm = $state({ name: '', owner: '' });
@@ -368,11 +374,13 @@
       { label: i.tree.refresh, action: () => void refreshNode(n) },
     ];
     if (n.kind === 'database') {
+      items.push({ label: i.tree.dbInfo, action: () => (dbInfo = { connId: n.connId!, database: n.database! }) });
       items.push({ label: i.tree.newSchema, action: () => beginCreateSchema(n) });
       items.push({ sep: true, label: '' });
       items.push({ label: i.common.connected + ' → ' + i.editor.newTab, action: () => void openDbAndQuery(n) });
     }
     if (n.kind === 'schema') {
+      items.unshift({ label: i.tree.newTable, action: () => beginCreateTable(n) });
       items.unshift({ label: i.tree.newSchema, action: () => beginCreateSchema(n) });
     }
     if (n.kind === 'table') {
@@ -387,6 +395,10 @@
       items.push({ label: i.io.exportData, action: () => openTransfer(n, 'export') });
       if (n.objType === 'table' || n.objType === 'partitioned_table') {
         items.push({ label: i.io.importData, action: () => openTransfer(n, 'import') });
+        items.push({ sep: true, label: '' });
+        items.push({ label: i.tree.renameTable, action: () => (renameTarget = n) });
+        items.push({ label: i.tree.truncateTable, action: () => void truncateTable(n) });
+        items.push({ label: i.tree.dropTable, danger: true, action: () => void dropTable(n) });
       }
     }
     if (n.kind === 'leaf' && n.funcInfo) {
@@ -396,6 +408,43 @@
       items.unshift({ label: i.tree.ddl, action: () => createDetailTab(n.connId!, n.database!, n.schema!, n.seqInfo!.name, 'sequence') });
     }
     ctxMenu = { x: e.clientX, y: e.clientY, items };
+  }
+
+  function beginCreateTable(n: TreeNode) {
+    if (!n.connId || !n.database || !n.schema) return;
+    tableCreate = { connId: n.connId, database: n.database, schema: n.schema };
+  }
+
+  async function applyTableOp(n: TreeNode, req: Record<string, unknown>, okText: string) {
+    if (!n.connId || !n.database || !n.schema || !n.table) return;
+    try {
+      const report = await api.applyTableChanges(n.connId, n.database, {
+        schema: n.schema, table: n.table, confirmDestructive: true, ...req,
+      } as never);
+      if (report.error) {
+        toast('error', `[${report.failedIndex + 1}] ${report.error.message}`, 8000);
+        return;
+      }
+      toast('success', okText);
+    } catch (e) {
+      toast('error', errText(e), 8000);
+    }
+  }
+
+  async function doRenameTable(n: TreeNode, newName: string) {
+    renameTarget = null;
+    if (!n.table || newName === n.table) return;
+    await applyTableOp(n, { renameTable: newName }, `${n.table} → ${newName}`);
+  }
+
+  async function truncateTable(n: TreeNode) {
+    if (!window.confirm(i.tree.truncateConfirm.replace('{name}', n.table ?? ''))) return;
+    await applyTableOp(n, { truncate: true }, `${n.table} 已清空`);
+  }
+
+  async function dropTable(n: TreeNode) {
+    if (!window.confirm(i.tree.dropConfirm.replace('{name}', n.table ?? ''))) return;
+    await applyTableOp(n, { dropTable: true }, `${n.table} 已删除`);
   }
 
   async function openDbAndQuery(n: TreeNode) {
@@ -608,6 +657,36 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if tableCreate}
+  <CreateTableDialog
+    connId={tableCreate.connId}
+    database={tableCreate.database}
+    schema={tableCreate.schema}
+    onClose={() => (tableCreate = null)}
+    onCreated={() => { tableCreate = null; }}
+  />
+{/if}
+
+{#if dbInfo}
+  <DatabaseInfoDialog
+    connId={dbInfo.connId}
+    database={dbInfo.database}
+    onClose={() => (dbInfo = null)}
+  />
+{/if}
+
+{#if renameTarget}
+  <PromptDialog
+    title={i.tree.renameTable}
+    label={i.schema.tableName}
+    value={renameTarget.table ?? ''}
+    required
+    validate={(v) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(v) ? null : i.tree.identifierInvalid)}
+    onConfirm={(v) => void doRenameTable(renameTarget!, v)}
+    onCancel={() => (renameTarget = null)}
+  />
 {/if}
 
 {#if newSchemaDialog}

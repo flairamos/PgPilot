@@ -266,6 +266,106 @@ const run = async () => {
     const revert = page.locator('.grid-panel button', { hasText: '撤销变更' });
     if ((await revert.count()) > 0) await revert.click();
     await page.waitForTimeout(800);
+
+    // M9：数据网格入口 → 表设计器 → 新增列 → 预览 → 应用。
+    const structureBtn = page.locator('.grid-panel button', { hasText: '表结构' });
+    ok('表结构入口', (await structureBtn.count()) >= 1);
+    if ((await structureBtn.count()) > 0) {
+      await structureBtn.first().click();
+      await page.waitForTimeout(1800);
+      ok('表设计器打开', (await page.locator('.table-designer').count()) === 1);
+      const colRows = page.locator('.table-designer section').first().locator('tbody tr');
+      const addCol = page.locator('.table-designer button', { hasText: '新增列' });
+      if ((await addCol.count()) > 0) {
+        await addCol.first().click();
+        await page.waitForTimeout(300);
+        const last = colRows.last();
+        const inputs = last.locator('input');
+        await inputs.nth(0).fill('ui_added');
+        await inputs.nth(1).fill('text');
+        await page.locator('.table-designer button', { hasText: '预览 DDL' }).first().click();
+        await page.waitForTimeout(1500);
+        const previewText = await page.locator('.dialog').last().innerText().catch(() => '');
+        ok('表结构预览 DDL', previewText.includes('ADD COLUMN') && previewText.includes('ui_added'), previewText.slice(0, 220));
+        const apply = page.locator('.dialog').last().locator('.dialog-foot button', { hasText: '应用变更' });
+        if ((await apply.count()) > 0) await apply.first().click();
+        await page.waitForTimeout(2200);
+        const colNames = await page.locator('.table-designer section').first()
+          .locator('tbody tr')
+          .evaluateAll((rows) => rows.map((r) => r.querySelector('input')?.value ?? ''));
+        ok('表结构应用变更', colNames.includes('ui_added'), colNames.join(','));
+
+        // 索引 + CHECK 约束表单。
+        const suffix = uiTable.slice(-6);
+        const sections = page.locator('.table-designer section');
+        if ((await sections.count()) >= 3) {
+          const idxRow = sections.nth(1).locator('.add-row');
+          if ((await idxRow.count()) > 0) {
+            await idxRow.locator('input').nth(0).fill(`ui_ix_${suffix}`);
+            await idxRow.locator('input').nth(1).fill('ui_added');
+          }
+          const conRow = sections.nth(2).locator('.add-row');
+          if ((await conRow.count()) > 0) {
+            await conRow.locator('input').nth(0).fill(`ui_ck_${suffix}`);
+            await conRow.locator('select').first().selectOption('c');
+            await page.waitForTimeout(200);
+            await conRow.locator('input').nth(2).fill('ui_added IS NULL OR length(ui_added) > 0');
+          }
+          await page.locator('.table-designer button', { hasText: '预览 DDL' }).first().click();
+          await page.waitForTimeout(1500);
+          const preview2 = await page.locator('.dialog').last().innerText().catch(() => '');
+          ok('索引/约束预览', preview2.includes('CREATE INDEX') && preview2.includes('CHECK'), preview2.slice(0, 240));
+          const apply2 = page.locator('.dialog').last().locator('.dialog-foot button', { hasText: '应用变更' });
+          if ((await apply2.count()) > 0) await apply2.first().click();
+          await page.waitForTimeout(2200);
+          const designer2 = await page.locator('.table-designer').innerText().catch(() => '');
+          ok('索引/约束应用变更', designer2.includes(`ui_ix_${suffix}`) && designer2.includes(`ui_ck_${suffix}`), designer2.slice(0, 240));
+        }
+
+        // 展开对象树，测试“新建表”和“数据库属性”。
+        const dbNode = page.locator('.tree-panel .tree-node', { hasText: 'postgres' }).first();
+        if ((await dbNode.count()) > 0 && (await dbNode.locator('.twist').innerText()) === '▸') {
+          await dbNode.click();
+          await page.waitForTimeout(700);
+        }
+        const pubNode = page.locator('.tree-panel .tree-node', { hasText: 'public' }).first();
+        if ((await pubNode.count()) > 0 && (await pubNode.locator('.twist').innerText()) === '▸') {
+          await pubNode.click();
+          await page.waitForTimeout(700);
+        }
+        if ((await pubNode.count()) > 0) {
+          await pubNode.click({ button: 'right' });
+          await page.waitForTimeout(300);
+          const newTable = page.locator('.ctx-item', { hasText: '新建表' });
+          ok('对象树新建表入口', (await newTable.count()) >= 1);
+          if ((await newTable.count()) > 0) {
+            await newTable.first().click();
+            await page.waitForTimeout(400);
+            const dlg = page.locator('.dialog').last();
+            const tableName = 'ui_created_' + Date.now().toString(36);
+            await dlg.locator('input').first().fill(tableName);
+            await dlg.locator('.dialog-foot button', { hasText: '创建' }).click();
+            await page.waitForTimeout(1800);
+            const toastText = await page.locator('.toast').last().innerText().catch(() => '');
+            ok('新建表成功', toastText.includes('创建成功'), toastText);
+            ok('新建表对话框关闭', (await page.locator('.dialog').count()) === 0);
+          }
+          // 数据库属性
+          const dbAgain = page.locator('.tree-panel .tree-node', { hasText: 'postgres' }).first();
+          await dbAgain.click({ button: 'right' });
+          await page.waitForTimeout(300);
+          const dbInfoItem = page.locator('.ctx-item', { hasText: '数据库属性' });
+          ok('对象树数据库属性入口', (await dbInfoItem.count()) >= 1);
+          if ((await dbInfoItem.count()) > 0) {
+            await dbInfoItem.first().click();
+            await page.waitForTimeout(700);
+            const dbText = await page.locator('.dialog').last().innerText().catch(() => '');
+            ok('数据库属性内容', dbText.includes('postgres') && dbText.includes('编码'), dbText.slice(0, 220));
+            await page.locator('.dialog').last().locator('.dialog-foot button').first().click();
+          }
+        }
+      }
+    }
   }
 
   // 13. 最终截图
