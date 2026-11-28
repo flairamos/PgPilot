@@ -122,6 +122,19 @@ export function GetSession(id) {
 }
 
 /**
+ * QueryPage 在标签页会话中执行单条 SELECT 的一页。
+ * 
+ * 包装为 SELECT * FROM (<sql>) AS pgpilot_page LIMIT n+1 OFFSET m，
+ * 用 n+1 判断是否还有下一页。只允许单条 SELECT；每次翻页会重新执行查询，
+ * 因此无 ORDER BY 时顺序不保证稳定（UI 会提示用户加 ORDER BY）。
+ * @param {$models.PageQueryRequest} req
+ * @returns {$CancellablePromise<$models.PageQueryResult | null>}
+ */
+export function QueryPage(req) {
+    return $Call.ByID(3359790285, req);
+}
+
+/**
  * Rollback 回滚事务。
  * @param {string} id
  * @returns {$CancellablePromise<$models.SessionInfo | null>}

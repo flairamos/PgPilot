@@ -246,6 +246,22 @@ export interface ConstraintChange {
   deferrable?: boolean;
 }
 
+export interface PageQueryRequest {
+  sessionId: string;
+  sql: string;
+  offset: number;
+  limit: number;
+}
+
+export interface PageQueryResult {
+  columns: ColumnDesc[];
+  rows: (string | null)[][];
+  offset: number;
+  hasMore: boolean;
+  durationMs: number;
+  sql: string;
+}
+
 export interface TableChangeRequest {
   schema: string;
   table?: string;

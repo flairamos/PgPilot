@@ -252,6 +252,26 @@ import * as export$0 from "../export/models.js";
  */
 
 /**
+ * PageQueryRequest 按页执行单条 SELECT（结果分页，不一次载入全部行）。
+ * @typedef {Object} PageQueryRequest
+ * @property {string} sessionId
+ * @property {string} sql
+ * @property {number} offset
+ * @property {number} limit
+ */
+
+/**
+ * PageQueryResult 单页查询结果。
+ * @typedef {Object} PageQueryResult
+ * @property {driver$0.ColumnDesc[] | null} columns
+ * @property {((string | null)[] | null)[] | null} rows
+ * @property {number} offset
+ * @property {boolean} hasMore
+ * @property {number} durationMs
+ * @property {string} sql
+ */
+
+/**
  * RiskCheckResult 危险语句检查结果。
  * @typedef {Object} RiskCheckResult
  * @property {boolean} safe

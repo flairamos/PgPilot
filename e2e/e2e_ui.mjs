@@ -141,6 +141,23 @@ const run = async () => {
     await page.waitForTimeout(300);
   }
 
+  // 9. 大结果：分页 + 虚拟滚动。
+  if ((await editor.count()) > 0) {
+    await editor.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('SELECT g AS seq FROM generate_series(1,12000) AS g');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(2200);
+    ok('大结果分页渲染', (await page.locator('.vtable').count()) >= 1);
+    const footBefore = await page.locator('.vfoot').last().innerText().catch(() => '');
+    ok('大结果首页仅加载一页', /已加载\s*200/.test(footBefore), footBefore);
+    await page.locator('.vtable-scroll').last().evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(1800);
+    const footAfter = await page.locator('.vfoot').last().innerText().catch(() => '');
+    ok('大结果下滑加载下一页', /已加载\s*[4-9]\d\d/.test(footAfter), footAfter);
+  }
+
   // 9. 危险 SQL 防呆（headless 下 window.confirm 自动返回 false → 被拦截）
   if ((await editor.count()) > 0) {
     await editor.click();
@@ -320,6 +337,23 @@ const run = async () => {
           await page.waitForTimeout(2200);
           const designer2 = await page.locator('.table-designer').innerText().catch(() => '');
           ok('索引/约束应用变更', designer2.includes(`ui_ix_${suffix}`) && designer2.includes(`ui_ck_${suffix}`), designer2.slice(0, 240));
+        }
+
+        const dataTab = page.locator('.mini-tabs button', { hasText: '数据' });
+        if ((await dataTab.count()) > 0) {
+          await dataTab.first().click();
+          await page.waitForTimeout(1200);
+          ok('表数据页打开', (await page.locator('.table-data-view .vtable').count()) >= 1);
+          const dataFoot = await page.locator('.table-data-view .vfoot').innerText().catch(() => '');
+          ok('表数据页加载数据', /已加载\s*\d+/.test(dataFoot), dataFoot);
+          const whereInput = page.locator('.table-data-view .where-input');
+          if ((await whereInput.count()) > 0) {
+            await whereInput.fill('id > 1');
+            await page.locator('.table-data-view button', { hasText: '查询' }).first().click();
+            await page.waitForTimeout(1200);
+            const filteredFoot = await page.locator('.table-data-view .vfoot').innerText().catch(() => '');
+            ok('表数据页 WHERE 过滤', /已加载\s*3/.test(filteredFoot), filteredFoot);
+          }
         }
 
         // 展开对象树，测试“新建表”和“数据库属性”。

@@ -392,6 +392,7 @@
             onSelectGroup={(idx) => (active.activeGroup = idx)}
             connId={active.session?.connId ?? ''}
             database={active.session?.database ?? ''}
+            sessionId={active.sessionId ?? ''}
             onGotoError={(line) => editorRefs.get(active.id)?.gotoLine(line)}
           />
         </div>

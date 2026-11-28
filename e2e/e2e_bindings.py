@@ -505,6 +505,22 @@ def main():
     types = call("schemaservice", "ListTypes", mid("schemaservice", "ListTypes"), [conn_id, "postgres"])
     check("Schema 用户类型列表", isinstance(types, list), str(types)[:150])
 
+    # ---- M10 大结果分页 ----
+    p1 = call("sessionservice", "QueryPage", mid("sessionservice", "QueryPage"),
+              [{"sessionId": sid, "sql": "SELECT * FROM e2e_pages ORDER BY id", "offset": 0, "limit": 200}])
+    check("QueryPage 首页", isinstance(p1, dict) and len(p1.get("rows") or []) == 200
+          and p1.get("hasMore") is True and p1["rows"][0][0] == "1", str(p1)[:180])
+    p2 = call("sessionservice", "QueryPage", mid("sessionservice", "QueryPage"),
+              [{"sessionId": sid, "sql": "SELECT * FROM e2e_pages ORDER BY id", "offset": 2400, "limit": 200}])
+    check("QueryPage 末页", isinstance(p2, dict) and len(p2.get("rows") or []) == 100
+          and p2.get("hasMore") is False and p2["rows"][-1][0] == "2500", str(p2)[:180])
+    bad_page = call("sessionservice", "QueryPage", mid("sessionservice", "QueryPage"),
+                    [{"sessionId": sid, "sql": "SELECT 1; SELECT 2", "offset": 0, "limit": 20}])
+    check("QueryPage 拒绝多语句", "仅支持单条 SELECT" in str(bad_page), str(bad_page)[:160])
+    bad_dml = call("sessionservice", "QueryPage", mid("sessionservice", "QueryPage"),
+                   [{"sessionId": sid, "sql": "UPDATE e2e_pages SET id = id", "offset": 0, "limit": 20}])
+    check("QueryPage 拒绝非 SELECT", "仅支持单条 SELECT" in str(bad_dml), str(bad_dml)[:160])
+
     # ---- 清理 ----
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
          [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_schema_created; DROP TABLE IF EXISTS e2e_schema_renamed; DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv;", "maxRows": 10}])

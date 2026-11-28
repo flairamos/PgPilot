@@ -143,6 +143,16 @@ import * as $models from "./models.js";
  */
 
 /**
+ * PageQueryRequest 按页执行单条 SELECT（结果分页，不一次载入全部行）。
+ * @typedef {$models.PageQueryRequest} PageQueryRequest
+ */
+
+/**
+ * PageQueryResult 单页查询结果。
+ * @typedef {$models.PageQueryResult} PageQueryResult
+ */
+
+/**
  * RiskCheckResult 危险语句检查结果。
  * @typedef {$models.RiskCheckResult} RiskCheckResult
  */

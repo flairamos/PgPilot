@@ -8,6 +8,7 @@
   import ExplainView from './ExplainView.svelte';
   import JsonViewer from './JsonViewer.svelte';
   import ContextMenu from './ContextMenu.svelte';
+  import VirtualDataTable from './VirtualDataTable.svelte';
 
   const i = $derived(t());
 
@@ -17,6 +18,7 @@
     onSelectGroup,
     connId = '',
     database = '',
+    sessionId = '',
     onGotoError,
   }: {
     groups: StatementResult[][];
@@ -24,6 +26,7 @@
     onSelectGroup: (idx: number) => void;
     connId?: string;
     database?: string;
+    sessionId?: string;
     onGotoError?: (line: number) => void;
   } = $props();
 
@@ -125,6 +128,22 @@
   }
 
   const currentGroup = $derived(groups[activeGroup] ?? []);
+
+  // 大结果分页：只对截断的单条 SELECT 生效；每页 200 行。
+  const PAGED_SIZE = 200;
+  function isPaged(st: StatementResult): boolean {
+    return !!sessionId && st.type === 'SELECT' && st.truncated
+      && /^\s*SELECT\b/i.test(st.sql) && (st.rows ?? []).length > 0;
+  }
+
+  // 大结果只保留首页，其余行由 QueryPage 按需加载，避免结果组常驻大量数据。
+  $effect(() => {
+    for (const st of currentGroup) {
+      if (isPaged(st) && (st.rows ?? []).length > PAGED_SIZE) {
+        st.rows = st.rows!.slice(0, PAGED_SIZE);
+      }
+    }
+  });
   const hasRows = (st: StatementResult) => (st.columns ?? []).length > 0;
 
   function typeBadge(t: string): string {
@@ -292,6 +311,9 @@
               {#if st.truncated}
                 <span class="text-warn">（{i.editor.truncated}
                   {#if st.totalEstimate >= 0}· {i.editor.totalEstimate}: {st.totalEstimate}{/if}）</span>
+                {#if isPaged(st) && !/\border\s+by\b/i.test(st.sql)}
+                  <span class="text-warn">{i.schema.noOrderPaged}</span>
+                {/if}
               {/if}
             </span>
           {:else}
@@ -335,6 +357,21 @@
               {'\n'}提示: {st.error.hint}
             {/if}
           </div>
+        {:else if isPaged(st)}
+          {#key st}
+            <VirtualDataTable
+              initialColumns={st.columns ?? []}
+              initialRows={(st.rows ?? []).slice(0, PAGED_SIZE)}
+              initialHasMore={true}
+              loadPage={async (offset, limit) => {
+                const page = await api.queryPage({ sessionId, sql: st.sql, offset, limit });
+                return { columns: page.columns, rows: page.rows, hasMore: page.hasMore };
+              }}
+              pageSize={PAGED_SIZE}
+              maxRows={800}
+              maxHeight="320px"
+            />
+          {/key}
         {:else if hasRows(st)}
           {@const pg = pageOf(gi, st.rowCount)}
           {@const rowsPage = (st.rows ?? []).slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE)}

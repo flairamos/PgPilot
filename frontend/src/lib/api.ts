@@ -15,7 +15,8 @@ import type {
   ColumnChange, ConstraintChange, DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
   ExecResultSummary, ExplainRoot, ExportRequest, FileFilter, IndexChange, NewTableSpec,
   GridFilter, HistoryEntry, ImportPreview, ImportReport, RiskCheckResult,
-  SearchObject, SessionInfo, Settings, TableChangePreview, TableChangeReport, TableChangeRequest,
+  PageQueryRequest, PageQueryResult, SearchObject, SessionInfo, Settings, TableChangePreview,
+  TableChangeReport, TableChangeRequest,
   TableStructure, TestResult, TypeInfo, ValueCount,
 } from './types';
 
@@ -57,6 +58,9 @@ export const api = {
   openDatabase: (id: string, database: string): Promise<void> => connService.OpenDatabase(id, database),
   closeDatabase: (id: string, database: string): Promise<void> => connService.CloseDatabase(id, database),
   hasCredential: (id: string): Promise<boolean> => connService.HasCredential(id),
+
+  queryPage: (req: PageQueryRequest): Promise<PageQueryResult> =>
+    sessionService.QueryPage(req as never) as unknown as Promise<PageQueryResult>,
 
   // 表结构设计（M9）
   schemaStructure: (connId: string, db: string, schema: string, table: string): Promise<TableStructure> =>

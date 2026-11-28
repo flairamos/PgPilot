@@ -117,6 +117,7 @@ export const zh = {
   // 表结构设计
   schema: {
     structure: '结构',
+    data: '数据',
     info: '信息',
     designer: '表设计器',
     readOnly: '只读对象（视图/外部表）',
@@ -180,6 +181,11 @@ export const zh = {
     connLimit: '连接上限',
     size: '大小',
     internalType: '用户类型',
+    wherePlaceholder: 'WHERE 条件，例如 id > 100',
+    query: '查询',
+    reset: '重置',
+    noPkOrder: '无主键，分页顺序可能不稳定',
+    noOrderPaged: '（无 ORDER BY，分页顺序可能不稳定）',
   },
   // 编辑器
   editor: {

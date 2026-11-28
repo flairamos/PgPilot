@@ -5,6 +5,7 @@
   import { toast } from '../stores/app.svelte';
   import type { TableStructure } from '../lib/types';
   import TableDesigner from './TableDesigner.svelte';
+  import TableDataView from './TableDataView.svelte';
 
   const i = $derived(t());
 
@@ -16,7 +17,7 @@
     objType: string;
   } = $props();
 
-  let tab = $state<'structure' | 'info' | 'ddl'>('structure');
+  let tab = $state<'structure' | 'data' | 'info' | 'ddl'>('structure');
   let st = $state<TableStructure | null>(null);
   let ddl = $state('');
   let ddlLoading = $state(false);
@@ -77,7 +78,7 @@
     await load();
   }
 
-  function showTab(which: 'structure' | 'info' | 'ddl') {
+  function showTab(which: 'structure' | 'data' | 'info' | 'ddl') {
     tab = which;
     if (which === 'ddl') void loadDDL();
   }
@@ -114,6 +115,7 @@
     <span class="mini-tabs">
       {#if !ddlOnly}
         <button class="small" class:primary={tab === 'structure'} onclick={() => showTab('structure')}>{i.schema.structure}</button>
+        <button class="small" class:primary={tab === 'data'} onclick={() => showTab('data')}>{i.schema.data}</button>
         <button class="small" class:primary={tab === 'info'} onclick={() => showTab('info')}>{i.schema.info}</button>
       {/if}
       <button class="small" class:primary={tab === 'ddl'} onclick={() => showTab('ddl')}>{i.tree.ddl}</button>
@@ -135,6 +137,12 @@
         </div>
       {/if}
       <div class="detail-body"><TableDesigner {connId} {database} structure={st} onApplied={applied} /></div>
+    {/if}
+  {:else if tab === 'data'}
+    {#if loading}
+      <div class="empty-state">{i.common.loading}</div>
+    {:else if st}
+      <div class="detail-body"><TableDataView {connId} {database} structure={st} /></div>
     {/if}
   {:else if tab === 'info'}
     {#if loading}
