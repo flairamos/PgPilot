@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -21,6 +21,15 @@ import * as application$0 from "../../../../wailsapp/wails/v3/pkg/application/mo
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
+
+/**
+ * ClearTransientPassword 清除临时密码。
+ * @param {string} connID
+ * @returns {$CancellablePromise<void>}
+ */
+export function ClearTransientPassword(connID) {
+    return $Call.ByID(484454860, connID);
+}
 
 /**
  * FormatSQL 格式化 SQL（F-E08）。
@@ -36,19 +45,15 @@ export function FormatSQL(sql) {
  * @returns {$CancellablePromise<$models.Settings | null>}
  */
 export function GetSettings() {
-    return $Call.ByID(619509469).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
-    }));
+    return $Call.ByID(619509469);
 }
 
 /**
  * LoadDrafts 读取标签页草稿（F-E10）。
- * @returns {$CancellablePromise<session$0.DraftTab[]>}
+ * @returns {$CancellablePromise<session$0.DraftTab[] | null>}
  */
 export function LoadDrafts() {
-    return $Call.ByID(575605256).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
-    }));
+    return $Call.ByID(575605256);
 }
 
 /**
@@ -62,17 +67,8 @@ export function ReportConnIssue(key, message) {
 }
 
 /**
- * ReportDebug TEMP-DEBUG：前端诊断信息落盘（布局排查用，随调试移除）。
- * @param {string} info
- * @returns {$CancellablePromise<void>}
- */
-export function ReportDebug(info) {
-    return $Call.ByID(2887270577, info);
-}
-
-/**
  * SaveDrafts 保存标签页草稿（F-E10）。
- * @param {session$0.DraftTab[]} tabs
+ * @param {session$0.DraftTab[] | null} tabs
  * @returns {$CancellablePromise<void>}
  */
 export function SaveDrafts(tabs) {
@@ -85,9 +81,7 @@ export function SaveDrafts(tabs) {
  * @returns {$CancellablePromise<$models.Settings | null>}
  */
 export function SaveSettings(s) {
-    return $Call.ByID(462423900, s).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
-    }));
+    return $Call.ByID(462423900, s);
 }
 
 /**
@@ -100,15 +94,19 @@ export function SetAppRef(app) {
 }
 
 /**
+ * SetTransientPassword 记录本会话临时密码（未勾选保存时使用；不落盘）。
+ * @param {string} connID
+ * @param {string} password
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetTransientPassword(connID, password) {
+    return $Call.ByID(2117166375, connID, password);
+}
+
+/**
  * Shutdown 应用退出前的清理。
  * @returns {$CancellablePromise<void>}
  */
 export function Shutdown() {
     return $Call.ByID(998317278);
 }
-
-// Private type creation functions
-const $$createType0 = $models.Settings.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = session$0.DraftTab.createFrom;
-const $$createType3 = $Create.Array($$createType2);

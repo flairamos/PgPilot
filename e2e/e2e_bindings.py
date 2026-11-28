@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """PgPilot E2E：经 Wails server HTTP 绑定层驱动全部服务（与前端同一条 IPC 路径）。"""
 import json
+import os
 import subprocess
 import sys
 import time
 import urllib.request
 
-BASE = "http://127.0.0.1:8080/wails/runtime"
+BASE = os.getenv("PGPILOT_E2E_BASE", "http://127.0.0.1:8080") + "/wails/runtime"
 CID = "e2e-client"
 
 PASS = 0
@@ -98,6 +99,16 @@ def main():
     dbs = call("connectionservice", "Connect", mid("connectionservice", "Connect"), [conn_id])
     names = [d["name"] for d in dbs] if isinstance(dbs, list) else []
     check("Connect 返回库列表", "postgres" in names and "template0" not in names, str(names))
+    check("Connect 返回库大小", any(d.get("size") for d in dbs), str(dbs)[:200])
+
+    dbs_pw = call("connectionservice", "ConnectWithPassword", mid("connectionservice", "ConnectWithPassword"),
+                  [conn_id, "pgpilot"])
+    check("ConnectWithPassword", isinstance(dbs_pw, list) and "postgres" in [d["name"] for d in dbs_pw], str(dbs_pw)[:200])
+
+    sp = call("connectionservice", "SavePassword", mid("connectionservice", "SavePassword"), [conn_id, "pgpilot"])
+    check("SavePassword", sp in (None, {}, ""), str(sp))
+    check("保存密码后 HasCredential", call("connectionservice", "HasCredential",
+                                            mid("connectionservice", "HasCredential"), [conn_id]) is True)
 
     od = call("connectionservice", "OpenDatabase", mid("connectionservice", "OpenDatabase"), [conn_id, "postgres"])
     check("OpenDatabase", od in (None, {}, ""), str(od))
@@ -130,6 +141,14 @@ def main():
     cols = call("treeservice", "Columns", mid("treeservice", "Columns"), [conn_id, "postgres", "public", "e2e_users"])
     check("Columns 含主键标记", any(c.get("isPk") for c in cols), str(cols))
 
+    cm = call("treeservice", "CompletionMeta", mid("treeservice", "CompletionMeta"), [conn_id, "postgres"])
+    cm_tables = cm.get("tables", []) if isinstance(cm, dict) else []
+    e2e_cm = next((t for t in cm_tables if t.get("name") == "e2e_users"), None)
+    check("CompletionMeta 含表与列",
+          bool(e2e_cm) and any(c.get("name") == "id" for c in e2e_cm.get("columns", [])),
+          str(cm)[:300])
+    call("treeservice", "RefreshCompletion", mid("treeservice", "RefreshCompletion"), [conn_id, "postgres"])
+
     ddl = call("treeservice", "DDL", mid("treeservice", "DDL"), [conn_id, "postgres", "public", "e2e_users"])
     check("DDL 生成", 'CREATE TABLE "public"."e2e_users"' in ddl and "COMMENT ON TABLE" in ddl, ddl[:120])
 
@@ -141,6 +160,14 @@ def main():
     r = call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
              [{"sessionId": sid, "sql": "SELECT 1 AS a;\nSELECT 'x;y' AS b;\nSELECT * FROM e2e_users ORDER BY id;", "maxRows": 100}])
     check("多语句执行", isinstance(r, dict) and r.get("statementCount") == 3, str(r))
+
+    sa = call("sessionservice", "StatementAt", mid("sessionservice", "StatementAt"),
+              ["SELECT 1;\nSELECT 2;", 11])
+    check("StatementAt 定位当前语句", sa == "SELECT 2", repr(sa))
+
+    ex_bad = call("sessionservice", "Explain", mid("sessionservice", "Explain"),
+                  [{"connId": conn_id, "database": "postgres", "sql": "SELECT 1; SELECT 2", "analyze": False}])
+    check("Explain 拒绝多语句", "单条语句" in str(ex_bad), str(ex_bad)[:160])
 
     hist = call("historyservice", "List", mid("historyservice", "List"), [5])
     check("历史已记录", isinstance(hist, list) and len(hist) >= 2 and any("SELECT 1 AS a" in h["sql"] for h in hist), str(hist)[:200])
@@ -178,6 +205,21 @@ def main():
                  "updates": [{"key": {"values": {"id": "1"}}, "column": "name", "value": "alice-e2e"}],
                  "deletes": [], "inserts": [{"values": {"id": "3", "name": "carol", "email": None, "note": None}}]}])
     check("UpdateRows", upd.get("updated") == 1 and upd.get("inserted") == 1, str(upd))
+
+    # 分页总数：首页 count，翻页不 count 且复用前端缓存
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql":
+           "DROP TABLE IF EXISTS e2e_pages; CREATE TABLE e2e_pages(id int PRIMARY KEY); "
+           "INSERT INTO e2e_pages SELECT generate_series(1,2500);", "maxRows": 10}])
+    page0 = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+                 [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_pages",
+                   "offset": 0, "limit": 1000, "count": True}])
+    check("分页首页统计总数", page0.get("total") == 2500 and page0.get("totalCounted") is True, str(page0)[:150])
+    page1 = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+                 [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_pages",
+                   "offset": 1000, "limit": 1000, "count": False}])
+    check("翻页不重复统计", page1.get("totalCounted") is False and len(page1.get("rows", [])) == 1000,
+          str(page1)[:150])
 
     # 无主键只读
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),

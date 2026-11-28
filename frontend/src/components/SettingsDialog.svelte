@@ -55,6 +55,12 @@
           <input type="checkbox" bind:checked={appState.settings.editorWordWrap} />
           {i.settings.wordWrap}
         </label>
+
+        <label>{i.settings.execScope}</label>
+        <select bind:value={appState.settings.execScope}>
+          <option value="current">{i.settings.execCurrent}</option>
+          <option value="all">{i.settings.execAll}</option>
+        </select>
       </div>
     </div>
     <div class="dialog-foot">

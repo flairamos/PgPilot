@@ -3,6 +3,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { appState } from '../stores/app.svelte';
   import type { EditorTab } from '../stores/tabs.svelte';
+  import type { CompletionColumn, CompletionTable } from '../lib/types';
   import { api } from '../lib/api';
 
   let { tab, onRun, onFormat }: {
@@ -19,12 +20,126 @@
   let hostEl: HTMLDivElement | undefined = $state();
   let loaded = $state(false);
   let disposed = false;
+  let completionDisposable: { dispose(): void } | null = null;
 
-  // 补全缓存：会话 → 元数据。
-  interface CompletionMeta {
-    schemas: { name: string; tables: { name: string; type: string; columns: { name: string; type: string }[] }[] }[];
+  // 补全缓存：连接/库 → 表与列（后端一次查询返回）。
+  const metaCache = new Map<string, CompletionTable[]>();
+  let metaLoading: Promise<CompletionTable[] | null> | null = null;
+
+  // 语句边界（用于别名解析；不追求完整 SQL 解析，只服务补全）。
+  function currentStatement(model: MonacoNS.editor.ITextModel, position: MonacoNS.Position): string {
+    const text = model.getValue();
+    const off = model.getOffsetAt(position);
+    const start = text.lastIndexOf(';', Math.max(0, off - 1)) + 1;
+    let end = text.indexOf(';', off);
+    if (end < 0) end = text.length;
+    return text.slice(start, end);
   }
-  const metaCache = new Map<string, CompletionMeta>();
+
+  const ALIAS_STOP = new Set([
+    'WHERE', 'ON', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'FULL', 'CROSS',
+    'GROUP', 'ORDER', 'LIMIT', 'OFFSET', 'HAVING', 'UNION', 'RETURNING', 'SET',
+    'VALUES', 'USING', 'AS', 'WINDOW', 'FETCH', 'FOR',
+  ]);
+
+  // 解析 FROM/JOIN 的别名映射：alias → table（小写键）。
+  function buildAliasMap(stmt: string): Map<string, string> {
+    const map = new Map<string, string>();
+    const re = /(?:FROM|JOIN)\s+([^\s,;()]+)(?:\s+(?:AS\s+)?([A-Za-z_][\w$]*))?/gi;
+    for (const m of stmt.matchAll(re)) {
+      const ref = m[1].replace(/"/g, '');
+      const parts = ref.split('.').filter(Boolean);
+      const tableName = parts[parts.length - 1];
+      if (!tableName) continue;
+      map.set(tableName.toLowerCase(), tableName);
+      const alias = m[2];
+      if (alias && !ALIAS_STOP.has(alias.toUpperCase())) {
+        map.set(alias.toLowerCase(), tableName);
+      }
+    }
+    return map;
+  }
+
+  function splitQualifier(raw: string): string[] {
+    return raw.replace(/"/g, '').split('.').filter(Boolean);
+  }
+
+  function labelText(l: string | MonacoNS.languages.CompletionItemLabel): string {
+    return typeof l === 'string' ? l : l.label;
+  }
+
+  function findTable(meta: CompletionTable[], name: string, schema?: string): CompletionTable | undefined {
+    const n = name.toLowerCase();
+    const matches = meta.filter(
+      (t) => t.name.toLowerCase() === n && (!schema || t.schema.toLowerCase() === schema.toLowerCase()),
+    );
+    return matches.find((t) => t.schema === 'public') ?? matches[0];
+  }
+
+  function columnSuggestions(
+    monaco: Monaco,
+    table: CompletionTable,
+    range: MonacoNS.IRange,
+  ): MonacoNS.languages.CompletionItem[] {
+    return table.columns.map((c: CompletionColumn) => ({
+      label: c.name,
+      kind: monaco.languages.CompletionItemKind.Field,
+      detail: c.type,
+      insertText: c.name,
+      sortText: '00' + c.name,
+      range,
+    }));
+  }
+
+  function tableSuggestions(
+    monaco: Monaco,
+    meta: CompletionTable[],
+    range: MonacoNS.IRange,
+    schema?: string,
+  ): MonacoNS.languages.CompletionItem[] {
+    return meta
+      .filter((t) => !schema || t.schema.toLowerCase() === schema.toLowerCase())
+      .map((t) => ({
+        label: t.name,
+        kind: monaco.languages.CompletionItemKind.Struct,
+        detail: `${t.schema}.${t.name}`,
+        insertText: t.name,
+        sortText: '01' + t.name,
+        range,
+      }));
+  }
+
+  function schemaSuggestions(meta: CompletionTable[], range: MonacoNS.IRange): MonacoNS.languages.CompletionItem[] {
+    const names = Array.from(new Set(meta.map((t) => t.schema))).sort();
+    return names.map((s) => ({
+      label: s,
+      kind: 7, // CompletionItemKind.Module
+      detail: 'schema',
+      insertText: s,
+      sortText: '02' + s,
+      range,
+    }));
+  }
+
+  const SQL_KEYWORDS = [
+    'SELECT', 'FROM', 'WHERE', 'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM',
+    'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'OUTER JOIN', 'ON', 'GROUP BY',
+    'ORDER BY', 'HAVING', 'LIMIT', 'OFFSET', 'UNION ALL', 'WITH', 'RETURNING',
+    'CREATE TABLE', 'ALTER TABLE', 'DROP TABLE', 'TRUNCATE', 'BEGIN', 'COMMIT', 'ROLLBACK',
+    'AND', 'OR', 'NOT', 'NULL', 'IS NULL', 'IS NOT NULL', 'IN', 'BETWEEN', 'LIKE', 'ILIKE',
+    'DISTINCT', 'COUNT(*)', 'EXPLAIN ANALYZE', 'CASE WHEN', 'END',
+  ];
+
+  function keywordSuggestions(monaco: Monaco, range: MonacoNS.IRange): MonacoNS.languages.CompletionItem[] {
+    return SQL_KEYWORDS.map((k) => ({
+      label: k,
+      kind: monaco.languages.CompletionItemKind.Keyword,
+      insertText: k,
+      detail: 'keyword',
+      sortText: 'zz' + k, // 关键字排在元数据之后
+      range,
+    }));
+  }
 
   onMount(async () => {
     // 惰性加载 monaco（代码分割）。
@@ -66,7 +181,7 @@
       }
     });
 
-    // 快捷键：执行（Ctrl+Enter 全部 / 选中）与取消。
+    // 快捷键：执行（Ctrl+Enter）与格式化。
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       const sel = editor!.getSelection();
       onRun(!!sel && !sel.isEmpty());
@@ -75,12 +190,12 @@
       onFormat();
     });
 
-    // 自动补全（F-E03）：元数据 + 关键字 + 别名感知。
-    monaco.languages.registerCompletionItemProvider('sql', {
+    // 自动补全（F-E03）：一次拉取元数据 + 别名感知 + schema.table 限定。
+    completionDisposable = monaco.languages.registerCompletionItemProvider('sql', {
       triggerCharacters: ['.'],
       async provideCompletionItems(model, position) {
         const word = model.getWordUntilPosition(position);
-        const range = {
+        const range: MonacoNS.IRange = {
           startLineNumber: position.lineNumber,
           endLineNumber: position.lineNumber,
           startColumn: word.startColumn,
@@ -88,57 +203,52 @@
         };
         const lineText = model.getLineContent(position.lineNumber);
         const beforeCursor = lineText.slice(0, position.column - 1);
-
         const suggestions: MonacoNS.languages.CompletionItem[] = [];
         const meta = await getMeta();
-
-        // 别名感知：FROM x AS y / JOIN x y → y. 触发列补全。
-        const aliasMatch = /(?:FROM|JOIN)\s+"?([\w]+)"?\s+(?:AS\s+)?"?([\w]+)"?\s*$/i.exec(
-          beforeCursor.replace(/\s+/g, ' ').trimEnd(),
-        );
-        const dotTrigger = /\."?([\w]*)"?$/i.test(beforeCursor) || aliasMatch !== null;
-
-        if (meta) {
-          if (aliasMatch && dotTrigger) {
-            const alias = aliasMatch[2] || aliasMatch[1];
-            const tbl = aliasMatch[1];
-            // 别名后补全该表列。
-            for (const sch of meta.schemas) {
-              const t = sch.tables.find((x) => x.name === tbl);
-              if (t) {
-                for (const col of t.columns) {
-                  suggestions.push({
-                    label: col.name,
-                    kind: monaco.languages.CompletionItemKind.Field,
-                    detail: col.type,
-                    insertText: col.name,
-                    range,
-                  });
-                }
-                break;
-              }
-            }
-            suggestions.push(...colSuggestions(meta, alias, range));
-          } else if (dotTrigger) {
-            // 表别名或表名前缀补全：取所有表列（宽松）。
-            suggestions.push(...tableSuggestions(meta, range));
-            suggestions.push(...schemaSuggestions(meta, range));
-          } else {
-            suggestions.push(...tableSuggestions(meta, range));
-            suggestions.push(...schemaSuggestions(meta, range));
-            suggestions.push(...keywordSuggestions(monaco, range));
-          }
-        } else {
+        if (!meta || meta.length === 0) {
           suggestions.push(...keywordSuggestions(monaco, range));
+          return { suggestions };
         }
+
+        const stmt = currentStatement(model, position);
+        const aliases = buildAliasMap(stmt);
+        const qualifierMatch = /(?:^|[^\w"])((?:"[^"]+"|[\w$]+)(?:\.(?:"[^"]+"|[\w$]+))?)\.\s*"?[\w$]*"?$/i.exec(
+          beforeCursor,
+        );
+        const parts = qualifierMatch ? splitQualifier(qualifierMatch[1]) : [];
+
+        if (parts.length > 0) {
+          const last = parts[parts.length - 1];
+          const schema = parts.length > 1 ? parts[parts.length - 2] : undefined;
+          const resolved = aliases.get(last.toLowerCase()) ?? last;
+          const table = findTable(meta, resolved, schema);
+          if (table) {
+            suggestions.push(...columnSuggestions(monaco, table, range));
+          } else if (schemaSuggestions(meta, range).some((s) => labelText(s.label).toLowerCase() === last.toLowerCase())) {
+            // schema. 前缀：补全该 schema 的表。
+            suggestions.push(...tableSuggestions(monaco, meta, range, last));
+          } else {
+            suggestions.push(...tableSuggestions(monaco, meta, range));
+            suggestions.push(...schemaSuggestions(meta, range));
+          }
+          suggestions.push(...keywordSuggestions(monaco, range));
+          return { suggestions };
+        }
+
+        // 无点前缀：表 + schema + 关键字。
+        suggestions.push(...tableSuggestions(monaco, meta, range));
+        suggestions.push(...schemaSuggestions(meta, range));
+        suggestions.push(...keywordSuggestions(monaco, range));
         return { suggestions };
       },
     });
+
+    window.addEventListener('pgpilot:theme-changed', applyTheme);
+    window.addEventListener('pgpilot:schema-changed', invalidateMeta);
   });
 
   // 从 stores 拿草稿调度（避免循环依赖的轻量方式）。
   function require_stores() {
-    // 动态 import 避免初始化环。
     return {
       scheduleSaveDrafts: () => {
         void import('../stores/tabs.svelte').then((m) => m.scheduleSaveDrafts());
@@ -146,98 +256,36 @@
     };
   }
 
-  async function getMeta(): Promise<CompletionMeta | null> {
+  async function getMeta(): Promise<CompletionTable[] | null> {
     const sess = tab.session;
     if (!sess || !sess.connId) return null;
     const key = `${sess.connId}/${sess.database}`;
     const cached = metaCache.get(key);
     if (cached) return cached;
-    try {
-      const schemas = await api.schemas(sess.connId, sess.database);
-      const meta: CompletionMeta = { schemas: [] };
-      // 先取表名（快），列信息懒加载。
-      for (const s of schemas.slice(0, 20)) {
-        const tables = await api.tables(sess.connId, sess.database, s);
-        meta.schemas.push({
-          name: s,
-          tables: tables.map((t) => ({ name: t.name, type: t.type, columns: [] })),
-        });
+    if (metaLoading) return metaLoading;
+    metaLoading = (async () => {
+      try {
+        const res = await api.completionMeta(sess.connId, sess.database);
+        const tables = res.tables ?? [];
+        metaCache.set(key, tables);
+        return tables;
+      } catch {
+        return null;
+      } finally {
+        metaLoading = null;
       }
-      metaCache.set(key, meta);
-      // 后台补列信息。
-      void fillColumns(sess.connId, sess.database, key);
-      return meta;
-    } catch {
-      return null;
+    })();
+    return metaLoading;
+  }
+
+  function invalidateMeta() {
+    metaCache.clear();
+  }
+
+  function applyTheme() {
+    if (monacoMod) {
+      monacoMod.editor.setTheme(document.documentElement.classList.contains('theme-dark') ? 'vs-dark' : 'vs');
     }
-  }
-
-  async function fillColumns(connId: string, database: string, key: string) {
-    const meta = metaCache.get(key);
-    if (!meta) return;
-    for (const sch of meta.schemas) {
-      if (sch.tables.length > 500) continue; // 超大 schema 跳过列缓存
-      for (const t of sch.tables) {
-        try {
-          const cols = await api.columns(connId, database, sch.name, t.name);
-          t.columns = cols.map((c) => ({ name: c.name, type: c.dataType }));
-        } catch {
-          // 忽略
-        }
-      }
-    }
-  }
-
-  function colSuggestions(meta: CompletionMeta, _alias: string, range: unknown): import('monaco-editor').languages.CompletionItem[] {
-    void _alias;
-    void range;
-    return [];
-  }
-
-  function tableSuggestions(meta: CompletionMeta, range: MonacoNS.IRange): MonacoNS.languages.CompletionItem[] {
-    const out: MonacoNS.languages.CompletionItem[] = [];
-    for (const sch of meta.schemas) {
-      for (const t of sch.tables) {
-        out.push({
-          label: t.name,
-          kind: 4, // CompletionItemKind.Struct
-          detail: `${sch.name}.${t.name}`,
-          insertText: t.name,
-          range,
-        });
-      }
-    }
-    return out;
-  }
-
-  function schemaSuggestions(meta: CompletionMeta, range: MonacoNS.IRange): MonacoNS.languages.CompletionItem[] {
-    return meta.schemas.map((s) => ({
-      label: s.name,
-      kind: 7, // CompletionItemKind.Module
-      detail: 'schema',
-      insertText: s.name,
-      range,
-    }));
-  }
-
-  const SQL_KEYWORDS = [
-    'SELECT', 'FROM', 'WHERE', 'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM',
-    'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'OUTER JOIN', 'ON', 'GROUP BY',
-    'ORDER BY', 'HAVING', 'LIMIT', 'OFFSET', 'UNION ALL', 'WITH', 'RETURNING',
-    'CREATE TABLE', 'ALTER TABLE', 'DROP TABLE', 'TRUNCATE', 'BEGIN', 'COMMIT', 'ROLLBACK',
-    'AND', 'OR', 'NOT', 'NULL', 'IS NULL', 'IS NOT NULL', 'IN', 'BETWEEN', 'LIKE', 'ILIKE',
-    'DISTINCT', 'COUNT(*)', 'EXPLAIN ANALYZE', 'CASE WHEN', 'END',
-  ];
-
-  function keywordSuggestions(monaco: Monaco, range: MonacoNS.IRange): MonacoNS.languages.CompletionItem[] {
-    return SQL_KEYWORDS.map((k) => ({
-      label: k,
-      kind: monaco.languages.CompletionItemKind.Keyword,
-      insertText: k,
-      detail: 'keyword',
-      sortText: 'zz' + k, // 关键字排在元数据之后
-      range,
-    }));
   }
 
   // 外部调用的 API。
@@ -255,6 +303,13 @@
     const sel = editor.getSelection();
     if (!sel || sel.isEmpty()) return '';
     return editor.getModel()?.getValueInRange(sel) ?? '';
+  }
+
+  export function getCursorOffset(): number {
+    if (!editor) return 0;
+    const pos = editor.getPosition();
+    if (!pos) return 0;
+    return editor.getModel()?.getOffsetAt(pos) ?? 0;
   }
 
   export function focus(): void {
@@ -280,11 +335,12 @@
     }
   }
 
-  // 响应字号设置变化。
+  // 响应字号/字体/换行设置变化。
   $effect(() => {
     if (editor) {
       editor.updateOptions({
         fontSize: appState.settings.fontSize,
+        fontFamily: appState.settings.fontFamily !== 'Default' ? appState.settings.fontFamily : undefined,
         wordWrap: appState.settings.editorWordWrap ? 'on' : 'off',
       });
     }
@@ -292,6 +348,10 @@
 
   onDestroy(() => {
     disposed = true;
+    window.removeEventListener('pgpilot:theme-changed', applyTheme);
+    window.removeEventListener('pgpilot:schema-changed', invalidateMeta);
+    completionDisposable?.dispose();
+    completionDisposable = null;
     editor?.dispose();
   });
 </script>

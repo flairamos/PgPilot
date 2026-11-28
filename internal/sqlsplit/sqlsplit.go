@@ -199,6 +199,34 @@ func scanBlockComment(s string) int {
 }
 
 // FirstKeyword 返回语句首个关键字（大写）。用于类型判定与危险语句识别。
+// StatementAt 返回光标字节偏移所在的语句文本。
+//
+// 规则：光标落在语句正文或结尾分号上返回该语句；落在语句之间的空白时
+// 返回其后第一条语句；超出末尾返回最后一条。无有效语句时返回空串。
+func StatementAt(input string, cursor int) string {
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(input) {
+		cursor = len(input)
+	}
+	stmts := SplitStatements(input)
+	if len(stmts) == 0 {
+		return ""
+	}
+	for _, s := range stmts {
+		if cursor >= s.Start && cursor <= s.End+1 {
+			return s.Text
+		}
+	}
+	for _, s := range stmts {
+		if s.Start > cursor {
+			return s.Text
+		}
+	}
+	return stmts[len(stmts)-1].Text
+}
+
 func FirstKeyword(stmtText string) string {
 	s := strings.TrimLeft(stripLeadingComments(stmtText), " \t\r\n(")
 	end := 0

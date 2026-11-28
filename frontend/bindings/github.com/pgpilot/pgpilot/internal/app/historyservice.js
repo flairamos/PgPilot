@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -26,14 +26,8 @@ export function Clear() {
 /**
  * List 返回最近执行历史（倒序）。
  * @param {number} limit
- * @returns {$CancellablePromise<sqlhistory$0.Entry[]>}
+ * @returns {$CancellablePromise<sqlhistory$0.Entry[] | null>}
  */
 export function List(limit) {
-    return $Call.ByID(735227390, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
-    }));
+    return $Call.ByID(735227390, limit);
 }
-
-// Private type creation functions
-const $$createType0 = sqlhistory$0.Entry.createFrom;
-const $$createType1 = $Create.Array($$createType0);

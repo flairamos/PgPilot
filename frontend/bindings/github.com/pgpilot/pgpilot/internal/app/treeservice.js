@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -25,12 +25,20 @@ import * as $models from "./models.js";
  * @param {string} database
  * @param {string} schema
  * @param {string} table
- * @returns {$CancellablePromise<driver$0.ColumnInfo[]>}
+ * @returns {$CancellablePromise<driver$0.ColumnInfo[] | null>}
  */
 export function Columns(connId, database, schema, table) {
-    return $Call.ByID(2906301995, connId, database, schema, table).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
-    }));
+    return $Call.ByID(2906301995, connId, database, schema, table);
+}
+
+/**
+ * CompletionMeta 返回补全元数据：schema/表/列一次取回，避免逐表 IPC。
+ * @param {string} connId
+ * @param {string} database
+ * @returns {$CancellablePromise<$models.CompletionMeta | null>}
+ */
+export function CompletionMeta(connId, database) {
+    return $Call.ByID(1576585859, connId, database);
 }
 
 /**
@@ -39,12 +47,10 @@ export function Columns(connId, database, schema, table) {
  * @param {string} database
  * @param {string} schema
  * @param {string} table
- * @returns {$CancellablePromise<driver$0.ConstraintInfo[]>}
+ * @returns {$CancellablePromise<driver$0.ConstraintInfo[] | null>}
  */
 export function Constraints(connId, database, schema, table) {
-    return $Call.ByID(2290929596, connId, database, schema, table).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
-    }));
+    return $Call.ByID(2290929596, connId, database, schema, table);
 }
 
 /**
@@ -84,12 +90,10 @@ export function DDL(connId, database, schema, object) {
  * @param {string} connId
  * @param {string} database
  * @param {string} schema
- * @returns {$CancellablePromise<driver$0.FunctionInfo[]>}
+ * @returns {$CancellablePromise<driver$0.FunctionInfo[] | null>}
  */
 export function Functions(connId, database, schema) {
-    return $Call.ByID(1739071217, connId, database, schema).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
+    return $Call.ByID(1739071217, connId, database, schema);
 }
 
 /**
@@ -111,36 +115,40 @@ export function GenerateSQL(connId, database, schema, table, kind) {
  * @param {string} database
  * @param {string} schema
  * @param {string} table
- * @returns {$CancellablePromise<driver$0.IndexInfo[]>}
+ * @returns {$CancellablePromise<driver$0.IndexInfo[] | null>}
  */
 export function Indexes(connId, database, schema, table) {
-    return $Call.ByID(3254063592, connId, database, schema, table).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
-    }));
+    return $Call.ByID(3254063592, connId, database, schema, table);
 }
 
 /**
  * ListRoles 返回角色列表（新建库/Schema 的属主下拉）。
  * @param {string} connId
  * @param {string} database
- * @returns {$CancellablePromise<string[]>}
+ * @returns {$CancellablePromise<string[] | null>}
  */
 export function ListRoles(connId, database) {
-    return $Call.ByID(119024481, connId, database).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
-    }));
+    return $Call.ByID(119024481, connId, database);
+}
+
+/**
+ * RefreshCompletion 使补全缓存失效（DDL 执行后调用）。
+ * @param {string} connId
+ * @param {string} database
+ * @returns {$CancellablePromise<void>}
+ */
+export function RefreshCompletion(connId, database) {
+    return $Call.ByID(2775786341, connId, database);
 }
 
 /**
  * Schemas 返回 schema 列表。按设置过滤系统 schema（public 始终在前）。
  * @param {string} connId
  * @param {string} database
- * @returns {$CancellablePromise<string[]>}
+ * @returns {$CancellablePromise<string[] | null>}
  */
 export function Schemas(connId, database) {
-    return $Call.ByID(577005576, connId, database).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
-    }));
+    return $Call.ByID(577005576, connId, database);
 }
 
 /**
@@ -148,12 +156,10 @@ export function Schemas(connId, database) {
  * @param {string} connId
  * @param {string} database
  * @param {string} pattern
- * @returns {$CancellablePromise<$models.SearchObject[]>}
+ * @returns {$CancellablePromise<$models.SearchObject[] | null>}
  */
 export function Search(connId, database, pattern) {
-    return $Call.ByID(440711948, connId, database, pattern).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType10($result);
-    }));
+    return $Call.ByID(440711948, connId, database, pattern);
 }
 
 /**
@@ -161,12 +167,10 @@ export function Search(connId, database, pattern) {
  * @param {string} connId
  * @param {string} database
  * @param {string} schema
- * @returns {$CancellablePromise<driver$0.SequenceInfo[]>}
+ * @returns {$CancellablePromise<driver$0.SequenceInfo[] | null>}
  */
 export function Sequences(connId, database, schema) {
-    return $Call.ByID(253551418, connId, database, schema).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType12($result);
-    }));
+    return $Call.ByID(253551418, connId, database, schema);
 }
 
 /**
@@ -174,12 +178,10 @@ export function Sequences(connId, database, schema) {
  * @param {string} connId
  * @param {string} database
  * @param {string} schema
- * @returns {$CancellablePromise<driver$0.TableInfo[]>}
+ * @returns {$CancellablePromise<driver$0.TableInfo[] | null>}
  */
 export function Tables(connId, database, schema) {
-    return $Call.ByID(3935653125, connId, database, schema).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
-    }));
+    return $Call.ByID(3935653125, connId, database, schema);
 }
 
 /**
@@ -188,29 +190,8 @@ export function Tables(connId, database, schema) {
  * @param {string} database
  * @param {string} schema
  * @param {string} table
- * @returns {$CancellablePromise<driver$0.TriggerInfo[]>}
+ * @returns {$CancellablePromise<driver$0.TriggerInfo[] | null>}
  */
 export function Triggers(connId, database, schema, table) {
-    return $Call.ByID(2890133869, connId, database, schema, table).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType16($result);
-    }));
+    return $Call.ByID(2890133869, connId, database, schema, table);
 }
-
-// Private type creation functions
-const $$createType0 = driver$0.ColumnInfo.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = driver$0.ConstraintInfo.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = driver$0.FunctionInfo.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = driver$0.IndexInfo.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $Create.Array($Create.Any);
-const $$createType9 = $models.SearchObject.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = driver$0.SequenceInfo.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = driver$0.TableInfo.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = driver$0.TriggerInfo.createFrom;
-const $$createType16 = $Create.Array($$createType15);

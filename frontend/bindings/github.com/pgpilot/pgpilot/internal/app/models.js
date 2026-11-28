@@ -4,10 +4,6 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Create as $Create } from "@wailsio/runtime";
-
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
 import * as connmgr$0 from "../connmgr/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -18,355 +14,78 @@ import * as export$0 from "../export/models.js";
 
 /**
  * BrowseRequest 网格浏览请求。
+ * @typedef {Object} BrowseRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} schema
+ * @property {string} table
+ * @property {GridFilter[] | null} [filters]
+ * @property {string} [where] - 手写 WHERE 覆盖（F-G02）
+ * @property {string} [orderBy] - 列名 [ASC|DESC]
+ * @property {number} offset
+ * @property {number} limit - 0 = 设置默认
+ * @property {boolean} [count] - Count 是否统计总行数；首页或需要刷新总数时置 true。
  */
-export class BrowseRequest {
-    /**
-     * Creates a new BrowseRequest instance.
-     * @param {Partial<BrowseRequest>} [$$source = {}] - The source object to create the BrowseRequest.
-     */
-    constructor($$source = {}) {
-        if (!("connId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connId"] = "";
-        }
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (!("schema" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["schema"] = "";
-        }
-        if (!("table" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["table"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {GridFilter[] | undefined}
-             */
-            this["filters"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * 手写 WHERE 覆盖（F-G02）
-             * @member
-             * @type {string | undefined}
-             */
-            this["where"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * 列名 [ASC|DESC]
-             * @member
-             * @type {string | undefined}
-             */
-            this["orderBy"] = undefined;
-        }
-        if (!("offset" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["offset"] = 0;
-        }
-        if (!("limit" in $$source)) {
-            /**
-             * 0 = 设置默认
-             * @member
-             * @type {number}
-             */
-            this["limit"] = 0;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new BrowseRequest instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {BrowseRequest}
-     */
-    static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType1;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("filters" in $$parsedSource) {
-            $$parsedSource["filters"] = $$createField4_0($$parsedSource["filters"]);
-        }
-        return new BrowseRequest(/** @type {Partial<BrowseRequest>} */($$parsedSource));
-    }
-}
 
 /**
  * BrowseResult 网格浏览结果。
+ * @typedef {Object} BrowseResult
+ * @property {driver$0.ColumnDesc[] | null} columns
+ * @property {((string | null)[] | null)[] | null} rows
+ * @property {number} total - 满足条件的总行数（COUNT）；未统计为 -1
+ * @property {number} offset
+ * @property {boolean} totalCounted - TotalCounted 本次是否执行了 COUNT（false 时 Total 为 -1，前端沿用上次值）。
+ * @property {boolean} editable
+ * @property {string[] | null} [pkCols]
  */
-export class BrowseResult {
-    /**
-     * Creates a new BrowseResult instance.
-     * @param {Partial<BrowseResult>} [$$source = {}] - The source object to create the BrowseResult.
-     */
-    constructor($$source = {}) {
-        if (!("columns" in $$source)) {
-            /**
-             * @member
-             * @type {driver$0.ColumnDesc[]}
-             */
-            this["columns"] = [];
-        }
-        if (!("rows" in $$source)) {
-            /**
-             * @member
-             * @type {(string | null)[][]}
-             */
-            this["rows"] = [];
-        }
-        if (!("total" in $$source)) {
-            /**
-             * 满足条件的总行数（COUNT）
-             * @member
-             * @type {number}
-             */
-            this["total"] = 0;
-        }
-        if (!("offset" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["offset"] = 0;
-        }
-        if (!("editable" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["editable"] = false;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string[] | undefined}
-             */
-            this["pkCols"] = undefined;
-        }
 
-        Object.assign(this, $$source);
-    }
+/**
+ * CompletionColumn 补全用列定义。
+ * @typedef {Object} CompletionColumn
+ * @property {string} name
+ * @property {string} type
+ */
 
-    /**
-     * Creates a new BrowseResult instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {BrowseResult}
-     */
-    static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType3;
-        const $$createField1_0 = $$createType5;
-        const $$createField5_0 = $$createType6;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("columns" in $$parsedSource) {
-            $$parsedSource["columns"] = $$createField0_0($$parsedSource["columns"]);
-        }
-        if ("rows" in $$parsedSource) {
-            $$parsedSource["rows"] = $$createField1_0($$parsedSource["rows"]);
-        }
-        if ("pkCols" in $$parsedSource) {
-            $$parsedSource["pkCols"] = $$createField5_0($$parsedSource["pkCols"]);
-        }
-        return new BrowseResult(/** @type {Partial<BrowseResult>} */($$parsedSource));
-    }
-}
+/**
+ * CompletionMeta 编辑器补全元数据（一次查询返回，缓存 5 分钟）。
+ * @typedef {Object} CompletionMeta
+ * @property {CompletionTable[] | null} tables
+ * @property {boolean} truncated
+ */
+
+/**
+ * CompletionTable 补全用表。
+ * @typedef {Object} CompletionTable
+ * @property {string} schema
+ * @property {string} name
+ * @property {string} type
+ * @property {CompletionColumn[] | null} columns
+ */
 
 /**
  * ConnInput 新建/编辑连接的输入。
+ * @typedef {Object} ConnInput
+ * @property {string} [id]
+ * @property {string} name
+ * @property {string} group
+ * @property {string} color
+ * @property {string} host
+ * @property {number} port
+ * @property {string} database
+ * @property {string} user
+ * @property {string} password - 仅传输用：SavePassword=true 时存入 securestore，不落盘
+ * @property {string} sslMode
+ * @property {string} sslCert
+ * @property {string} sslKey
+ * @property {string} sslRootCert
+ * @property {connmgr$0.SSHConfig} ssh
+ * @property {SSHCredentialsInput} sshCredentials - 仅传输用
+ * @property {number} poolSize
+ * @property {number} connectTimeoutSecs
+ * @property {number} queryTimeoutSecs
+ * @property {boolean} savePassword
+ * @property {string} comment
  */
-export class ConnInput {
-    /**
-     * Creates a new ConnInput instance.
-     * @param {Partial<ConnInput>} [$$source = {}] - The source object to create the ConnInput.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["id"] = undefined;
-        }
-        if (!("name" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["name"] = "";
-        }
-        if (!("group" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["group"] = "";
-        }
-        if (!("color" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["color"] = "";
-        }
-        if (!("host" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["host"] = "";
-        }
-        if (!("port" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["port"] = 0;
-        }
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (!("user" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["user"] = "";
-        }
-        if (!("password" in $$source)) {
-            /**
-             * 仅传输用：SavePassword=true 时存入 securestore，不落盘
-             * @member
-             * @type {string}
-             */
-            this["password"] = "";
-        }
-        if (!("sslMode" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sslMode"] = "";
-        }
-        if (!("sslCert" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sslCert"] = "";
-        }
-        if (!("sslKey" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sslKey"] = "";
-        }
-        if (!("sslRootCert" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sslRootCert"] = "";
-        }
-        if (!("ssh" in $$source)) {
-            /**
-             * @member
-             * @type {connmgr$0.SSHConfig}
-             */
-            this["ssh"] = (new connmgr$0.SSHConfig());
-        }
-        if (!("sshCredentials" in $$source)) {
-            /**
-             * 仅传输用
-             * @member
-             * @type {SSHCredentialsInput}
-             */
-            this["sshCredentials"] = (new SSHCredentialsInput());
-        }
-        if (!("poolSize" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["poolSize"] = 0;
-        }
-        if (!("connectTimeoutSecs" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["connectTimeoutSecs"] = 0;
-        }
-        if (!("queryTimeoutSecs" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["queryTimeoutSecs"] = 0;
-        }
-        if (!("savePassword" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["savePassword"] = false;
-        }
-        if (!("comment" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["comment"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ConnInput instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ConnInput}
-     */
-    static createFrom($$source = {}) {
-        const $$createField13_0 = $$createType7;
-        const $$createField14_0 = $$createType8;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("ssh" in $$parsedSource) {
-            $$parsedSource["ssh"] = $$createField13_0($$parsedSource["ssh"]);
-        }
-        if ("sshCredentials" in $$parsedSource) {
-            $$parsedSource["sshCredentials"] = $$createField14_0($$parsedSource["sshCredentials"]);
-        }
-        return new ConnInput(/** @type {Partial<ConnInput>} */($$parsedSource));
-    }
-}
-
-/**
- * ConnView 连接配置视图（含凭据标记，不含密码）。
- */
-export const ConnView = connmgr$0.ConnConfig;
 
 /**
  * ConnView 连接配置视图（含凭据标记，不含密码）。
@@ -375,1089 +94,182 @@ export const ConnView = connmgr$0.ConnConfig;
 
 /**
  * DatabaseInfo 数据库条目。
+ * @typedef {Object} DatabaseInfo
+ * @property {string} name
+ * @property {string} [size]
  */
-export class DatabaseInfo {
-    /**
-     * Creates a new DatabaseInfo instance.
-     * @param {Partial<DatabaseInfo>} [$$source = {}] - The source object to create the DatabaseInfo.
-     */
-    constructor($$source = {}) {
-        if (!("name" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["name"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["size"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new DatabaseInfo instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {DatabaseInfo}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new DatabaseInfo(/** @type {Partial<DatabaseInfo>} */($$parsedSource));
-    }
-}
 
 /**
  * ExecRequest 执行请求。
+ * @typedef {Object} ExecRequest
+ * @property {string} sessionId
+ * @property {string} sql
+ * @property {number} maxRows - 0 = 设置默认
+ * @property {number | null} [timeoutOverrideSecs] - TimeoutOverrideSecs 标签页超时覆盖（F-E11）；nil = 不改变；0 = 本次不限制。
  */
-export class ExecRequest {
-    /**
-     * Creates a new ExecRequest instance.
-     * @param {Partial<ExecRequest>} [$$source = {}] - The source object to create the ExecRequest.
-     */
-    constructor($$source = {}) {
-        if (!("sessionId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sessionId"] = "";
-        }
-        if (!("sql" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sql"] = "";
-        }
-        if (!("maxRows" in $$source)) {
-            /**
-             * 0 = 设置默认
-             * @member
-             * @type {number}
-             */
-            this["maxRows"] = 0;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * TimeoutOverrideSecs 标签页超时覆盖（F-E11）；nil = 不改变；0 = 本次不限制。
-             * @member
-             * @type {number | null | undefined}
-             */
-            this["timeoutOverrideSecs"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ExecRequest instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ExecRequest}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ExecRequest(/** @type {Partial<ExecRequest>} */($$parsedSource));
-    }
-}
 
 /**
  * ExecResultSummary 执行汇总。
  * Statements 随响应完整返回（结果渲染的可靠来源）；
  * pgpilot:statement 事件仅用于长脚本的渐进展示。
+ * @typedef {Object} ExecResultSummary
+ * @property {number} statementCount
+ * @property {number} durationMs
+ * @property {number} errorCount
+ * @property {driver$0.StatementResult[] | null} statements
  */
-export class ExecResultSummary {
-    /**
-     * Creates a new ExecResultSummary instance.
-     * @param {Partial<ExecResultSummary>} [$$source = {}] - The source object to create the ExecResultSummary.
-     */
-    constructor($$source = {}) {
-        if (!("statementCount" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["statementCount"] = 0;
-        }
-        if (!("durationMs" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["durationMs"] = 0;
-        }
-        if (!("errorCount" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["errorCount"] = 0;
-        }
-        if (!("statements" in $$source)) {
-            /**
-             * @member
-             * @type {driver$0.StatementResult[]}
-             */
-            this["statements"] = [];
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ExecResultSummary instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ExecResultSummary}
-     */
-    static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType10;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("statements" in $$parsedSource) {
-            $$parsedSource["statements"] = $$createField3_0($$parsedSource["statements"]);
-        }
-        return new ExecResultSummary(/** @type {Partial<ExecResultSummary>} */($$parsedSource));
-    }
-}
 
 /**
  * ExplainRequest EXPLAIN 请求。
+ * @typedef {Object} ExplainRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} sql
+ * @property {boolean} analyze
  */
-export class ExplainRequest {
-    /**
-     * Creates a new ExplainRequest instance.
-     * @param {Partial<ExplainRequest>} [$$source = {}] - The source object to create the ExplainRequest.
-     */
-    constructor($$source = {}) {
-        if (!("connId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connId"] = "";
-        }
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (!("sql" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sql"] = "";
-        }
-        if (!("analyze" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["analyze"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ExplainRequest instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ExplainRequest}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ExplainRequest(/** @type {Partial<ExplainRequest>} */($$parsedSource));
-    }
-}
 
 /**
  * ExportRequest 导出请求。
+ * @typedef {Object} ExportRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} [schema] - Schema/Table 整表导出时必填。
+ * @property {string} [table]
+ * @property {string} [sql] - SQL 查询导出时提供（与 Table 二选一）。
+ * @property {string} [targetTable] - INSERT 目标表名（查询导出时）
+ * @property {string} filePath
+ * @property {export$0.Options} options
  */
-export class ExportRequest {
-    /**
-     * Creates a new ExportRequest instance.
-     * @param {Partial<ExportRequest>} [$$source = {}] - The source object to create the ExportRequest.
-     */
-    constructor($$source = {}) {
-        if (!("connId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connId"] = "";
-        }
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Schema/Table 整表导出时必填。
-             * @member
-             * @type {string | undefined}
-             */
-            this["schema"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["table"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * SQL 查询导出时提供（与 Table 二选一）。
-             * @member
-             * @type {string | undefined}
-             */
-            this["sql"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * INSERT 目标表名（查询导出时）
-             * @member
-             * @type {string | undefined}
-             */
-            this["targetTable"] = undefined;
-        }
-        if (!("filePath" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["filePath"] = "";
-        }
-        if (!("options" in $$source)) {
-            /**
-             * @member
-             * @type {export$0.Options}
-             */
-            this["options"] = (new export$0.Options());
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ExportRequest instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ExportRequest}
-     */
-    static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType11;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("options" in $$parsedSource) {
-            $$parsedSource["options"] = $$createField7_0($$parsedSource["options"]);
-        }
-        return new ExportRequest(/** @type {Partial<ExportRequest>} */($$parsedSource));
-    }
-}
 
 /**
  * GridFilter 网格列筛选条件。
+ * @typedef {Object} GridFilter
+ * @property {string} column
+ * @property {string} op - eq,ne,gt,lt,ge,le,like,in,isnull,notnull,between
+ * @property {string} [value]
+ * @property {string} [value2] - between 上界
  */
-export class GridFilter {
-    /**
-     * Creates a new GridFilter instance.
-     * @param {Partial<GridFilter>} [$$source = {}] - The source object to create the GridFilter.
-     */
-    constructor($$source = {}) {
-        if (!("column" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["column"] = "";
-        }
-        if (!("op" in $$source)) {
-            /**
-             * eq,ne,gt,lt,ge,le,like,in,isnull,notnull,between
-             * @member
-             * @type {string}
-             */
-            this["op"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["value"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * between 上界
-             * @member
-             * @type {string | undefined}
-             */
-            this["value2"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new GridFilter instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {GridFilter}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new GridFilter(/** @type {Partial<GridFilter>} */($$parsedSource));
-    }
-}
 
 /**
  * GridUpdateRequest 网格编辑提交请求（F-G06）。
+ * @typedef {Object} GridUpdateRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} schema
+ * @property {string} table
+ * @property {driver$0.RowUpdate[] | null} [updates]
+ * @property {driver$0.RowKey[] | null} [deletes]
+ * @property {driver$0.RowInsert[] | null} [inserts]
  */
-export class GridUpdateRequest {
-    /**
-     * Creates a new GridUpdateRequest instance.
-     * @param {Partial<GridUpdateRequest>} [$$source = {}] - The source object to create the GridUpdateRequest.
-     */
-    constructor($$source = {}) {
-        if (!("connId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connId"] = "";
-        }
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (!("schema" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["schema"] = "";
-        }
-        if (!("table" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["table"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {driver$0.RowUpdate[] | undefined}
-             */
-            this["updates"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {driver$0.RowKey[] | undefined}
-             */
-            this["deletes"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {driver$0.RowInsert[] | undefined}
-             */
-            this["inserts"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new GridUpdateRequest instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {GridUpdateRequest}
-     */
-    static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType13;
-        const $$createField5_0 = $$createType15;
-        const $$createField6_0 = $$createType17;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("updates" in $$parsedSource) {
-            $$parsedSource["updates"] = $$createField4_0($$parsedSource["updates"]);
-        }
-        if ("deletes" in $$parsedSource) {
-            $$parsedSource["deletes"] = $$createField5_0($$parsedSource["deletes"]);
-        }
-        if ("inserts" in $$parsedSource) {
-            $$parsedSource["inserts"] = $$createField6_0($$parsedSource["inserts"]);
-        }
-        return new GridUpdateRequest(/** @type {Partial<GridUpdateRequest>} */($$parsedSource));
-    }
-}
 
 /**
  * ImportPreview 导入预览：语句总数估计 + 前几条语句。
+ * @typedef {Object} ImportPreview
+ * @property {number} statements
+ * @property {string[] | null} samples
  */
-export class ImportPreview {
-    /**
-     * Creates a new ImportPreview instance.
-     * @param {Partial<ImportPreview>} [$$source = {}] - The source object to create the ImportPreview.
-     */
-    constructor($$source = {}) {
-        if (!("statements" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["statements"] = 0;
-        }
-        if (!("samples" in $$source)) {
-            /**
-             * @member
-             * @type {string[]}
-             */
-            this["samples"] = [];
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ImportPreview instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ImportPreview}
-     */
-    static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType6;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("samples" in $$parsedSource) {
-            $$parsedSource["samples"] = $$createField1_0($$parsedSource["samples"]);
-        }
-        return new ImportPreview(/** @type {Partial<ImportPreview>} */($$parsedSource));
-    }
-}
 
 /**
  * ImportRequest 导入请求（F-R05）。
+ * @typedef {Object} ImportRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} filePath
+ * @property {export$0.ImportMode} mode - single | per
+ * @property {boolean} preview
  */
-export class ImportRequest {
-    /**
-     * Creates a new ImportRequest instance.
-     * @param {Partial<ImportRequest>} [$$source = {}] - The source object to create the ImportRequest.
-     */
-    constructor($$source = {}) {
-        if (!("connId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connId"] = "";
-        }
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (!("filePath" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["filePath"] = "";
-        }
-        if (!("mode" in $$source)) {
-            /**
-             * single | per
-             * @member
-             * @type {export$0.ImportMode}
-             */
-            this["mode"] = export$0.ImportMode.$zero;
-        }
-        if (!("preview" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["preview"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ImportRequest instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ImportRequest}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ImportRequest(/** @type {Partial<ImportRequest>} */($$parsedSource));
-    }
-}
 
 /**
  * NewDatabaseInput 新建数据库参数（F-T09）。
+ * @typedef {Object} NewDatabaseInput
+ * @property {string} name
+ * @property {string} [owner]
+ * @property {string} [encoding] - 可选，如 UTF8
  */
-export class NewDatabaseInput {
-    /**
-     * Creates a new NewDatabaseInput instance.
-     * @param {Partial<NewDatabaseInput>} [$$source = {}] - The source object to create the NewDatabaseInput.
-     */
-    constructor($$source = {}) {
-        if (!("name" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["name"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["owner"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * 可选，如 UTF8
-             * @member
-             * @type {string | undefined}
-             */
-            this["encoding"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new NewDatabaseInput instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {NewDatabaseInput}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new NewDatabaseInput(/** @type {Partial<NewDatabaseInput>} */($$parsedSource));
-    }
-}
 
 /**
  * NewSchemaInput 新建 Schema 参数（F-T10）。
+ * @typedef {Object} NewSchemaInput
+ * @property {string} database
+ * @property {string} name
+ * @property {string} [owner]
  */
-export class NewSchemaInput {
-    /**
-     * Creates a new NewSchemaInput instance.
-     * @param {Partial<NewSchemaInput>} [$$source = {}] - The source object to create the NewSchemaInput.
-     */
-    constructor($$source = {}) {
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (!("name" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["name"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["owner"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new NewSchemaInput instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {NewSchemaInput}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new NewSchemaInput(/** @type {Partial<NewSchemaInput>} */($$parsedSource));
-    }
-}
 
 /**
  * RiskCheckResult 危险语句检查结果。
+ * @typedef {Object} RiskCheckResult
+ * @property {boolean} safe
+ * @property {RiskItem[] | null} [risks] - Risks 逐条风险描述（仅含命中规则的语句）。
  */
-export class RiskCheckResult {
-    /**
-     * Creates a new RiskCheckResult instance.
-     * @param {Partial<RiskCheckResult>} [$$source = {}] - The source object to create the RiskCheckResult.
-     */
-    constructor($$source = {}) {
-        if (!("safe" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["safe"] = false;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Risks 逐条风险描述（仅含命中规则的语句）。
-             * @member
-             * @type {RiskItem[] | undefined}
-             */
-            this["risks"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new RiskCheckResult instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {RiskCheckResult}
-     */
-    static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType19;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("risks" in $$parsedSource) {
-            $$parsedSource["risks"] = $$createField1_0($$parsedSource["risks"]);
-        }
-        return new RiskCheckResult(/** @type {Partial<RiskCheckResult>} */($$parsedSource));
-    }
-}
 
 /**
  * RiskItem 单条风险。
+ * @typedef {Object} RiskItem
+ * @property {number} stmtIndex
+ * @property {string} kind - update_no_where / delete_no_where / truncate / drop_table / drop_schema / drop_database
+ * @property {string} target
+ * @property {string} sql
  */
-export class RiskItem {
-    /**
-     * Creates a new RiskItem instance.
-     * @param {Partial<RiskItem>} [$$source = {}] - The source object to create the RiskItem.
-     */
-    constructor($$source = {}) {
-        if (!("stmtIndex" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["stmtIndex"] = 0;
-        }
-        if (!("kind" in $$source)) {
-            /**
-             * update_no_where / delete_no_where / truncate / drop_table / drop_schema / drop_database
-             * @member
-             * @type {string}
-             */
-            this["kind"] = "";
-        }
-        if (!("target" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["target"] = "";
-        }
-        if (!("sql" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sql"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new RiskItem instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {RiskItem}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new RiskItem(/** @type {Partial<RiskItem>} */($$parsedSource));
-    }
-}
 
 /**
  * SSHCredentialsInput SSH 凭据（仅传输用，不持久化到配置文件）。
+ * @typedef {Object} SSHCredentialsInput
+ * @property {string} password
+ * @property {string} passphrase
  */
-export class SSHCredentialsInput {
-    /**
-     * Creates a new SSHCredentialsInput instance.
-     * @param {Partial<SSHCredentialsInput>} [$$source = {}] - The source object to create the SSHCredentialsInput.
-     */
-    constructor($$source = {}) {
-        if (!("password" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["password"] = "";
-        }
-        if (!("passphrase" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["passphrase"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new SSHCredentialsInput instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {SSHCredentialsInput}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new SSHCredentialsInput(/** @type {Partial<SSHCredentialsInput>} */($$parsedSource));
-    }
-}
 
 /**
  * SearchObjects 全局对象搜索（F-A03）：服务器端 ILIKE 匹配表/视图/函数。
+ * @typedef {Object} SearchObject
+ * @property {string} type - table/view/matview/sequence/function
+ * @property {string} schema
+ * @property {string} name
  */
-export class SearchObject {
-    /**
-     * Creates a new SearchObject instance.
-     * @param {Partial<SearchObject>} [$$source = {}] - The source object to create the SearchObject.
-     */
-    constructor($$source = {}) {
-        if (!("type" in $$source)) {
-            /**
-             * table/view/matview/sequence/function
-             * @member
-             * @type {string}
-             */
-            this["type"] = "";
-        }
-        if (!("schema" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["schema"] = "";
-        }
-        if (!("name" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["name"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new SearchObject instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {SearchObject}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new SearchObject(/** @type {Partial<SearchObject>} */($$parsedSource));
-    }
-}
 
 /**
  * SessionInfo 会话元信息（绑定标签页）。
+ * @typedef {Object} SessionInfo
+ * @property {string} id
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} connName
+ * @property {string} color
+ * @property {boolean} autoCommit
+ * @property {boolean} inTx
+ * @property {number} timeoutSecs - 当前会话级超时（-1 = 继承连接）
  */
-export class SessionInfo {
-    /**
-     * Creates a new SessionInfo instance.
-     * @param {Partial<SessionInfo>} [$$source = {}] - The source object to create the SessionInfo.
-     */
-    constructor($$source = {}) {
-        if (!("id" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["id"] = "";
-        }
-        if (!("connId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connId"] = "";
-        }
-        if (!("database" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["database"] = "";
-        }
-        if (!("connName" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connName"] = "";
-        }
-        if (!("color" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["color"] = "";
-        }
-        if (!("autoCommit" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["autoCommit"] = false;
-        }
-        if (!("inTx" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["inTx"] = false;
-        }
-        if (!("timeoutSecs" in $$source)) {
-            /**
-             * 当前会话级超时（-1 = 继承连接）
-             * @member
-             * @type {number}
-             */
-            this["timeoutSecs"] = 0;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new SessionInfo instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {SessionInfo}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new SessionInfo(/** @type {Partial<SessionInfo>} */($$parsedSource));
-    }
-}
 
 /**
  * Settings 应用设置（持久化到 settings.json）。
+ * @typedef {Object} Settings
+ * @property {string} theme - light/dark/system
+ * @property {number} pageSize
+ * @property {number} maxRows
+ * @property {string} fontFamily
+ * @property {number} fontSize
+ * @property {boolean} showSystemSchemas
+ * @property {boolean} dangerConfirm
+ * @property {boolean} editorWordWrap
+ * @property {boolean} checkUpdateOnStart
+ * @property {string} execScope - ExecScope Ctrl+Enter 默认执行范围：current（当前语句/选区）或 all（整个脚本）。
  */
-export class Settings {
-    /**
-     * Creates a new Settings instance.
-     * @param {Partial<Settings>} [$$source = {}] - The source object to create the Settings.
-     */
-    constructor($$source = {}) {
-        if (!("theme" in $$source)) {
-            /**
-             * light/dark/system
-             * @member
-             * @type {string}
-             */
-            this["theme"] = "";
-        }
-        if (!("pageSize" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["pageSize"] = 0;
-        }
-        if (!("maxRows" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["maxRows"] = 0;
-        }
-        if (!("fontFamily" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["fontFamily"] = "";
-        }
-        if (!("fontSize" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["fontSize"] = 0;
-        }
-        if (!("showSystemSchemas" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["showSystemSchemas"] = false;
-        }
-        if (!("dangerConfirm" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["dangerConfirm"] = false;
-        }
-        if (!("editorWordWrap" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["editorWordWrap"] = false;
-        }
-        if (!("checkUpdateOnStart" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["checkUpdateOnStart"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new Settings instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {Settings}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new Settings(/** @type {Partial<Settings>} */($$parsedSource));
-    }
-}
 
 /**
  * TestResult 连接测试结果。
+ * @typedef {Object} TestResult
+ * @property {boolean} success
+ * @property {string} [serverVersion]
+ * @property {number} latencyMs
+ * @property {driver$0.ErrorInfo | null} [error] - 失败原因（分类）
  */
-export class TestResult {
-    /**
-     * Creates a new TestResult instance.
-     * @param {Partial<TestResult>} [$$source = {}] - The source object to create the TestResult.
-     */
-    constructor($$source = {}) {
-        if (!("success" in $$source)) {
-            /**
-             * @member
-             * @type {boolean}
-             */
-            this["success"] = false;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["serverVersion"] = undefined;
-        }
-        if (!("latencyMs" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["latencyMs"] = 0;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * 失败原因（分类）
-             * @member
-             * @type {driver$0.ErrorInfo | null | undefined}
-             */
-            this["error"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new TestResult instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {TestResult}
-     */
-    static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType21;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("error" in $$parsedSource) {
-            $$parsedSource["error"] = $$createField3_0($$parsedSource["error"]);
-        }
-        return new TestResult(/** @type {Partial<TestResult>} */($$parsedSource));
-    }
-}
 
 /**
  * ValueDistribution 值分布统计（F-R07）。
+ * @typedef {Object} ValueCount
+ * @property {string} value
+ * @property {number} count
  */
-export class ValueCount {
-    /**
-     * Creates a new ValueCount instance.
-     * @param {Partial<ValueCount>} [$$source = {}] - The source object to create the ValueCount.
-     */
-    constructor($$source = {}) {
-        if (!("value" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["value"] = "";
-        }
-        if (!("count" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["count"] = 0;
-        }
 
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ValueCount instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ValueCount}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ValueCount(/** @type {Partial<ValueCount>} */($$parsedSource));
-    }
-}
-
-// Private type creation functions
-const $$createType0 = GridFilter.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = driver$0.ColumnDesc.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $Create.Array($Create.Any);
-const $$createType7 = connmgr$0.SSHConfig.createFrom;
-const $$createType8 = SSHCredentialsInput.createFrom;
-const $$createType9 = driver$0.StatementResult.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = export$0.Options.createFrom;
-const $$createType12 = driver$0.RowUpdate.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = driver$0.RowKey.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = driver$0.RowInsert.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = RiskItem.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = driver$0.ErrorInfo.createFrom;
-const $$createType21 = $Create.Nullable($$createType20);
+// In interface mode, this file is likely to contain just comments.
+// We add a dummy export statement to ensure it is recognised as an ES module.
+export {};

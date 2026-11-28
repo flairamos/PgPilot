@@ -10,7 +10,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -27,9 +27,7 @@ import * as $models from "./models.js";
  * @returns {$CancellablePromise<$models.BrowseResult | null>}
  */
 export function BrowseTable(req) {
-    return $Call.ByID(962847484, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
-    }));
+    return $Call.ByID(962847484, req);
 }
 
 /**
@@ -47,9 +45,7 @@ export function Cancel(id) {
  * @returns {$CancellablePromise<$models.RiskCheckResult | null>}
  */
 export function CheckDangerous(sql) {
-    return $Call.ByID(3498335042, sql).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
-    }));
+    return $Call.ByID(3498335042, sql);
 }
 
 /**
@@ -67,9 +63,7 @@ export function CloseSession(id) {
  * @returns {$CancellablePromise<$models.SessionInfo | null>}
  */
 export function Commit(id) {
-    return $Call.ByID(1146116631, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
+    return $Call.ByID(1146116631, id);
 }
 
 /**
@@ -79,9 +73,7 @@ export function Commit(id) {
  * @returns {$CancellablePromise<$models.SessionInfo | null>}
  */
 export function CreateSession(connId, database) {
-    return $Call.ByID(742954914, connId, database).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
+    return $Call.ByID(742954914, connId, database);
 }
 
 /**
@@ -91,14 +83,12 @@ export function CreateSession(connId, database) {
  * @param {string} schema
  * @param {string} table
  * @param {string} column
- * @param {$models.GridFilter[]} filters
+ * @param {$models.GridFilter[] | null} filters
  * @param {string} where
- * @returns {$CancellablePromise<$models.ValueCount[]>}
+ * @returns {$CancellablePromise<$models.ValueCount[] | null>}
  */
 export function Distribute(connId, database, schema, table, column, filters, where) {
-    return $Call.ByID(573363713, connId, database, schema, table, column, filters, where).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
-    }));
+    return $Call.ByID(573363713, connId, database, schema, table, column, filters, where);
 }
 
 /**
@@ -110,9 +100,7 @@ export function Distribute(connId, database, schema, table, column, filters, whe
  * @returns {$CancellablePromise<$models.ExecResultSummary | null>}
  */
 export function ExecSQL(req) {
-    return $Call.ByID(2116655585, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
-    }));
+    return $Call.ByID(2116655585, req);
 }
 
 /**
@@ -121,9 +109,7 @@ export function ExecSQL(req) {
  * @returns {$CancellablePromise<driver$0.ExplainRoot | null>}
  */
 export function Explain(req) {
-    return $Call.ByID(570626937, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType11($result);
-    }));
+    return $Call.ByID(570626937, req);
 }
 
 /**
@@ -132,9 +118,7 @@ export function Explain(req) {
  * @returns {$CancellablePromise<$models.SessionInfo | null>}
  */
 export function GetSession(id) {
-    return $Call.ByID(843508586, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
+    return $Call.ByID(843508586, id);
 }
 
 /**
@@ -143,9 +127,7 @@ export function GetSession(id) {
  * @returns {$CancellablePromise<$models.SessionInfo | null>}
  */
 export function Rollback(id) {
-    return $Call.ByID(2425893906, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
+    return $Call.ByID(2425893906, id);
 }
 
 /**
@@ -155,9 +137,7 @@ export function Rollback(id) {
  * @returns {$CancellablePromise<$models.SessionInfo | null>}
  */
 export function SetAutoCommit(id, auto) {
-    return $Call.ByID(28430636, id, auto).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
+    return $Call.ByID(28430636, id, auto);
 }
 
 /**
@@ -171,28 +151,20 @@ export function SetTimeout(id, seconds) {
 }
 
 /**
+ * StatementAt 返回光标偏移所在语句（供“执行当前语句”/“执行计划”使用）。
+ * @param {string} sql
+ * @param {number} cursorOffset
+ * @returns {$CancellablePromise<string>}
+ */
+export function StatementAt(sql, cursorOffset) {
+    return $Call.ByID(3031904646, sql, cursorOffset);
+}
+
+/**
  * UpdateRows 提交网格编辑（事务包裹，失败回滚）。
  * @param {$models.GridUpdateRequest} req
  * @returns {$CancellablePromise<driver$0.UpdateRowsReport | null>}
  */
 export function UpdateRows(req) {
-    return $Call.ByID(3256975550, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
-    }));
+    return $Call.ByID(3256975550, req);
 }
-
-// Private type creation functions
-const $$createType0 = $models.BrowseResult.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $models.RiskCheckResult.createFrom;
-const $$createType3 = $Create.Nullable($$createType2);
-const $$createType4 = $models.SessionInfo.createFrom;
-const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = $models.ValueCount.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $models.ExecResultSummary.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = driver$0.ExplainRoot.createFrom;
-const $$createType11 = $Create.Nullable($$createType10);
-const $$createType12 = driver$0.UpdateRowsReport.createFrom;
-const $$createType13 = $Create.Nullable($$createType12);

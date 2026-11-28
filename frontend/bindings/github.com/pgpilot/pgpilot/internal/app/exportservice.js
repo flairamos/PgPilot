@@ -9,7 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -34,9 +34,7 @@ export function Export(req) {
  * @returns {$CancellablePromise<export$0.ImportReport | null>}
  */
 export function Import(req) {
-    return $Call.ByID(1458189811, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
-    }));
+    return $Call.ByID(1458189811, req);
 }
 
 /**
@@ -46,13 +44,5 @@ export function Import(req) {
  * @returns {$CancellablePromise<$models.ImportPreview | null>}
  */
 export function PreviewImport(filePath) {
-    return $Call.ByID(1892686127, filePath).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
-    }));
+    return $Call.ByID(1892686127, filePath);
 }
-
-// Private type creation functions
-const $$createType0 = export$0.ImportReport.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = $models.ImportPreview.createFrom;
-const $$createType3 = $Create.Nullable($$createType2);

@@ -24,6 +24,8 @@
   let loadErr = $state('');
 
   const isFunction = ['function', 'procedure', 'aggregate', 'window'].includes(objType);
+  const isSequence = objType === 'sequence';
+  const ddlOnly = isFunction || objType === 'sequence';
 
   $effect(() => {
     void load();
@@ -32,16 +34,16 @@
   async function load() {
     loadErr = '';
     try {
-      if (isFunction) {
+      if (ddlOnly) {
         tab = 'ddl';
         ddlLoading = true;
-        ddl = await api.ddl(connId, database, schema, object);
+        ddl = (await api.ddl(connId, database, schema, object)) ?? '';
         ddlLoading = false;
         return;
       }
-      cols = await api.columns(connId, database, schema, object);
-      indexes = await api.indexes(connId, database, schema, object);
-      cons = await api.constraints(connId, database, schema, object);
+      cols = (await api.columns(connId, database, schema, object)) ?? [];
+      indexes = ((await api.indexes(connId, database, schema, object)) ?? []) as unknown as IndexInfo[];
+      cons = ((await api.constraints(connId, database, schema, object)) ?? []) as unknown as ConstraintInfo[];
     } catch (e) {
       loadErr = errText(e);
     }
@@ -51,7 +53,7 @@
     if (ddl || ddlLoading) return;
     ddlLoading = true;
     try {
-      ddl = await api.ddl(connId, database, schema, object);
+      ddl = (await api.ddl(connId, database, schema, object)) ?? '';
     } catch (e) {
       loadErr = errText(e);
       toast('error', loadErr);
@@ -77,7 +79,7 @@
       <button class="ghost small" title={i.common.refresh} onclick={() => void load()}>⟳</button>
     </span>
     <span class="mini-tabs">
-      {#if !isFunction}
+      {#if !ddlOnly}
         <button class="small" class:primary={tab === 'cols'} onclick={() => showTab('cols')}>{i.tree.columns}</button>
       {/if}
       <button class="small" class:primary={tab === 'ddl'} onclick={() => showTab('ddl')}>{i.tree.ddl}</button>

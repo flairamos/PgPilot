@@ -19,28 +19,136 @@ export {
     TreeService
 };
 
-export {
-    BrowseRequest,
-    BrowseResult,
-    ConnInput,
-    ConnView,
-    DatabaseInfo,
-    ExecRequest,
-    ExecResultSummary,
-    ExplainRequest,
-    ExportRequest,
-    GridFilter,
-    GridUpdateRequest,
-    ImportPreview,
-    ImportRequest,
-    NewDatabaseInput,
-    NewSchemaInput,
-    RiskCheckResult,
-    RiskItem,
-    SSHCredentialsInput,
-    SearchObject,
-    SessionInfo,
-    Settings,
-    TestResult,
-    ValueCount
-} from "./models.js";
+import * as $models from "./models.js";
+
+/**
+ * BrowseRequest 网格浏览请求。
+ * @typedef {$models.BrowseRequest} BrowseRequest
+ */
+
+/**
+ * BrowseResult 网格浏览结果。
+ * @typedef {$models.BrowseResult} BrowseResult
+ */
+
+/**
+ * CompletionColumn 补全用列定义。
+ * @typedef {$models.CompletionColumn} CompletionColumn
+ */
+
+/**
+ * CompletionMeta 编辑器补全元数据（一次查询返回，缓存 5 分钟）。
+ * @typedef {$models.CompletionMeta} CompletionMeta
+ */
+
+/**
+ * CompletionTable 补全用表。
+ * @typedef {$models.CompletionTable} CompletionTable
+ */
+
+/**
+ * ConnInput 新建/编辑连接的输入。
+ * @typedef {$models.ConnInput} ConnInput
+ */
+
+/**
+ * ConnView 连接配置视图（含凭据标记，不含密码）。
+ * @typedef {$models.ConnView} ConnView
+ */
+
+/**
+ * DatabaseInfo 数据库条目。
+ * @typedef {$models.DatabaseInfo} DatabaseInfo
+ */
+
+/**
+ * ExecRequest 执行请求。
+ * @typedef {$models.ExecRequest} ExecRequest
+ */
+
+/**
+ * ExecResultSummary 执行汇总。
+ * Statements 随响应完整返回（结果渲染的可靠来源）；
+ * pgpilot:statement 事件仅用于长脚本的渐进展示。
+ * @typedef {$models.ExecResultSummary} ExecResultSummary
+ */
+
+/**
+ * ExplainRequest EXPLAIN 请求。
+ * @typedef {$models.ExplainRequest} ExplainRequest
+ */
+
+/**
+ * ExportRequest 导出请求。
+ * @typedef {$models.ExportRequest} ExportRequest
+ */
+
+/**
+ * GridFilter 网格列筛选条件。
+ * @typedef {$models.GridFilter} GridFilter
+ */
+
+/**
+ * GridUpdateRequest 网格编辑提交请求（F-G06）。
+ * @typedef {$models.GridUpdateRequest} GridUpdateRequest
+ */
+
+/**
+ * ImportPreview 导入预览：语句总数估计 + 前几条语句。
+ * @typedef {$models.ImportPreview} ImportPreview
+ */
+
+/**
+ * ImportRequest 导入请求（F-R05）。
+ * @typedef {$models.ImportRequest} ImportRequest
+ */
+
+/**
+ * NewDatabaseInput 新建数据库参数（F-T09）。
+ * @typedef {$models.NewDatabaseInput} NewDatabaseInput
+ */
+
+/**
+ * NewSchemaInput 新建 Schema 参数（F-T10）。
+ * @typedef {$models.NewSchemaInput} NewSchemaInput
+ */
+
+/**
+ * RiskCheckResult 危险语句检查结果。
+ * @typedef {$models.RiskCheckResult} RiskCheckResult
+ */
+
+/**
+ * RiskItem 单条风险。
+ * @typedef {$models.RiskItem} RiskItem
+ */
+
+/**
+ * SSHCredentialsInput SSH 凭据（仅传输用，不持久化到配置文件）。
+ * @typedef {$models.SSHCredentialsInput} SSHCredentialsInput
+ */
+
+/**
+ * SearchObjects 全局对象搜索（F-A03）：服务器端 ILIKE 匹配表/视图/函数。
+ * @typedef {$models.SearchObject} SearchObject
+ */
+
+/**
+ * SessionInfo 会话元信息（绑定标签页）。
+ * @typedef {$models.SessionInfo} SessionInfo
+ */
+
+/**
+ * Settings 应用设置（持久化到 settings.json）。
+ * @typedef {$models.Settings} Settings
+ */
+
+/**
+ * TestResult 连接测试结果。
+ * @typedef {$models.TestResult} TestResult
+ */
+
+/**
+ * ValueDistribution 值分布统计（F-R07）。
+ * @typedef {$models.ValueCount} ValueCount
+ */

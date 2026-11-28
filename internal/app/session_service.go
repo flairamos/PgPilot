@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/pgpilot/pgpilot/internal/driver"
 	"github.com/pgpilot/pgpilot/internal/session"
 	"github.com/pgpilot/pgpilot/internal/sqlhistory"
+	"github.com/pgpilot/pgpilot/internal/sqlsplit"
 )
 
 // SessionService 查询会话服务：标签页 ↔ 会话绑定、执行管线、
@@ -264,16 +266,20 @@ type BrowseRequest struct {
 	OrderBy  string       `json:"orderBy,omitempty"` // 列名 [ASC|DESC]
 	Offset   int64        `json:"offset"`
 	Limit    int          `json:"limit"` // 0 = 设置默认
+	// Count 是否统计总行数；首页或需要刷新总数时置 true。
+	Count bool `json:"count,omitempty"`
 }
 
 // BrowseResult 网格浏览结果。
 type BrowseResult struct {
-	Columns  []driver.ColumnDesc `json:"columns"`
-	Rows     [][]*string         `json:"rows"`
-	Total    int64               `json:"total"` // 满足条件的总行数（COUNT）
-	Offset   int64               `json:"offset"`
-	Editable bool                `json:"editable"`
-	PKCols   []string            `json:"pkCols,omitempty"`
+	Columns []driver.ColumnDesc `json:"columns"`
+	Rows    [][]*string         `json:"rows"`
+	Total   int64               `json:"total"` // 满足条件的总行数（COUNT）；未统计为 -1
+	Offset  int64               `json:"offset"`
+	// TotalCounted 本次是否执行了 COUNT（false 时 Total 为 -1，前端沿用上次值）。
+	TotalCounted bool     `json:"totalCounted"`
+	Editable     bool     `json:"editable"`
+	PKCols       []string `json:"pkCols,omitempty"`
 }
 
 // quoteIdentSQL 标识符引用。
@@ -316,9 +322,10 @@ func (s *SessionService) BrowseTable(req BrowseRequest) (*BrowseResult, error) {
 	whereSQL, args := buildWhere(req, typeMap)
 	tbl := quoteIdentSQL(req.Schema) + "." + quoteIdentSQL(req.Table)
 
-	// 总行数。
-	total := int64(0)
-	if req.Offset == 0 {
+	// 总行数：首页或显式要求时统计；翻页复用前端缓存，避免大表每页 COUNT。
+	total := int64(-1)
+	if req.Offset == 0 || req.Count {
+		total = 0
 		countSQL := "SELECT count(*) FROM " + tbl
 		if whereSQL != "" {
 			countSQL += " WHERE " + whereSQL
@@ -357,7 +364,7 @@ func (s *SessionService) BrowseTable(req BrowseRequest) (*BrowseResult, error) {
 	}
 
 	return &BrowseResult{
-		Columns: colDescs, Rows: res.Rows, Total: total,
+		Columns: colDescs, Rows: res.Rows, Total: total, TotalCounted: req.Offset == 0 || req.Count,
 		Offset: req.Offset, Editable: editable, PKCols: pk,
 	}, nil
 }
@@ -617,8 +624,27 @@ type ExplainRequest struct {
 	Analyze  bool   `json:"analyze"`
 }
 
+// StatementAt 返回光标偏移所在语句（供“执行当前语句”/“执行计划”使用）。
+func (s *SessionService) StatementAt(sql string, cursorOffset int) string {
+	return sqlsplit.StatementAt(sql, cursorOffset)
+}
+
+// validateExplainSQL 校验 EXPLAIN 输入：必须是非空单条语句。
+func validateExplainSQL(sql string) error {
+	if strings.TrimSpace(sql) == "" {
+		return &driver.ErrorInfo{Message: "执行计划需要一条 SQL 语句", Kind: "syntax"}
+	}
+	if len(sqlsplit.SplitStatements(sql)) != 1 {
+		return &driver.ErrorInfo{Message: "执行计划仅支持单条语句，请选中一条语句后再试", Kind: "syntax"}
+	}
+	return nil
+}
+
 // Explain 执行计划（F-R06）。池连接执行 EXPLAIN (FORMAT JSON)。
 func (s *SessionService) Explain(req ExplainRequest) (*driver.ExplainRoot, error) {
+	if err := validateExplainSQL(req.SQL); err != nil {
+		return nil, err
+	}
 	mc, ok := s.a.SessMgr.GetConnection(session.ConnKey{ConnID: req.ConnID, Database: req.Database})
 	if !ok {
 		return nil, fmt.Errorf("连接未打开")

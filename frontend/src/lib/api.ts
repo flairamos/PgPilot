@@ -8,7 +8,7 @@ import * as exportService from '../../bindings/github.com/pgpilot/pgpilot/intern
 import * as dialogService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/dialogservice';
 import * as appService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/app.js';
 import type {
-  BrowseRequest, BrowseResult, ConnInput, ConnView, DatabaseInfo, DraftTab,
+  BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, DatabaseInfo, DraftTab,
   ExecRequest, ExecResultSummary, ExplainRoot, ExportRequest,
   GridFilter, HistoryEntry, ImportPreview, ImportReport, RiskCheckResult,
   SearchObject, SessionInfo, Settings, TestResult, ValueCount,
@@ -43,6 +43,10 @@ export const api = {
   testConn: (input: ConnInput): Promise<TestResult> =>
     connService.Test(normalizeConnInput(input) as never) as unknown as Promise<TestResult>,
   connect: (id: string): Promise<DatabaseInfo[]> => connService.Connect(id) as unknown as Promise<DatabaseInfo[]>,
+  connectWithPassword: (id: string, password: string): Promise<DatabaseInfo[]> =>
+    connService.ConnectWithPassword(id, password) as unknown as Promise<DatabaseInfo[]>,
+  savePassword: (id: string, password: string): Promise<void> =>
+    connService.SavePassword(id, password),
   isOpen: (id: string): Promise<boolean> => connService.IsOpen(id),
   disconnect: (id: string): Promise<void> => connService.Disconnect(id),
   openDatabase: (id: string, database: string): Promise<void> => connService.OpenDatabase(id, database),
@@ -78,6 +82,10 @@ export const api = {
     treeService.ListRoles(connId, db) as unknown as Promise<string[]>,
   searchObjects: (connId: string, db: string, pattern: string): Promise<SearchObject[]> =>
     treeService.Search(connId, db, pattern) as unknown as Promise<SearchObject[]>,
+  completionMeta: (connId: string, db: string): Promise<CompletionMeta> =>
+    treeService.CompletionMeta(connId, db) as unknown as Promise<CompletionMeta>,
+  refreshCompletion: (connId: string, db: string): Promise<void> =>
+    treeService.RefreshCompletion(connId, db) as unknown as Promise<void>,
 
   // 会话与执行
   createSession: (connId: string, db: string): Promise<SessionInfo> =>
@@ -107,6 +115,8 @@ export const api = {
     sessionService.Distribute(connId, db, schema, table, column, filters as never, where) as unknown as Promise<ValueCount[]>,
   explain: (connId: string, db: string, sql: string, analyze: boolean): Promise<ExplainRoot> =>
     sessionService.Explain({ connId, database: db, sql, analyze } as never) as unknown as Promise<ExplainRoot>,
+  statementAt: (sql: string, cursorOffset: number): Promise<string> =>
+    sessionService.StatementAt(sql, cursorOffset) as unknown as Promise<string>,
 
   // 历史
   history: (limit: number): Promise<HistoryEntry[]> =>
@@ -130,7 +140,6 @@ export const api = {
   saveSettings: (s: Settings): Promise<Settings> =>
     appService.SaveSettings(s) as unknown as Promise<Settings>,
   formatSQL: (sql: string): Promise<string> => appService.FormatSQL(sql),
-  reportDebug: (info: string): Promise<void> => appService.ReportDebug(info),
   saveDrafts: (tabs: DraftTab[]): Promise<void> => appService.SaveDrafts(tabs as never),
   loadDrafts: (): Promise<DraftTab[]> => appService.LoadDrafts() as unknown as Promise<DraftTab[]>,
 };

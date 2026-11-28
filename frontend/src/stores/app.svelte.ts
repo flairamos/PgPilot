@@ -28,7 +28,7 @@ export const appState = $state<AppState>({
   settings: {
     theme: 'system', pageSize: 1000, maxRows: 10000, fontFamily: 'Default',
     fontSize: 14, showSystemSchemas: false, dangerConfirm: true,
-    editorWordWrap: false, checkUpdateOnStart: true,
+    editorWordWrap: false, checkUpdateOnStart: true, execScope: 'current',
   },
   toasts: [],
   layout: { leftWidth: 300, editorHeightRatio: 0.55 },
@@ -92,6 +92,7 @@ export async function saveSettings(): Promise<void> {
     const s = await api.saveSettings({ ...appState.settings });
     Object.assign(appState.settings, s);
     document.documentElement.className = themeClass();
+    window.dispatchEvent(new Event('pgpilot:theme-changed'));
   } catch (e) {
     toastError(e);
   }

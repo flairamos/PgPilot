@@ -192,6 +192,24 @@ export interface SearchObject {
   name: string;
 }
 
+// SQL 编辑器补全元数据。
+export interface CompletionColumn {
+  name: string;
+  type: string;
+}
+
+export interface CompletionTable {
+  schema: string;
+  name: string;
+  type: string;
+  columns: CompletionColumn[];
+}
+
+export interface CompletionMeta {
+  tables: CompletionTable[];
+  truncated?: boolean;
+}
+
 // 会话。
 export interface SessionInfo {
   id: string;
@@ -259,12 +277,14 @@ export interface BrowseRequest {
   orderBy?: string;
   offset: number;
   limit: number;
+  count?: boolean;
 }
 
 export interface BrowseResult {
   columns: ColumnDesc[];
   rows: (string | null)[][];
   total: number;
+  totalCounted?: boolean;
   offset: number;
   editable: boolean;
   pkCols?: string[];
@@ -387,6 +407,7 @@ export interface Settings {
   dangerConfirm: boolean;
   editorWordWrap: boolean;
   checkUpdateOnStart: boolean;
+  execScope: string;
 }
 
 // 草稿。

@@ -42,6 +42,9 @@ export interface EditorTab {
   pendingGroup: StatementResult[];
   // 网格标签页字段。
   grid?: GridTabState;
+  // 网格未提交变更（关闭保护用，由 DataGrid 同步）。
+  gridDirty?: boolean;
+  gridPending?: number;
   // 详情标签页字段。
   detail?: DetailTabState;
   // 超时覆盖（F-E11）：null 继承连接；number 秒。
@@ -166,6 +169,12 @@ export function createDetailTab(
 export async function closeTab(id: string, force = false): Promise<void> {
   const tab = tabStore.tabs.find((t) => t.id === id);
   if (!tab) return;
+  if (!force && tab.kind === 'grid' && tab.gridDirty) {
+    if (!window.confirm(`网格有 ${tab.gridPending ?? 0} 处未提交变更，关闭将丢弃，确定吗？`)) return;
+  }
+  if (!force && tab.kind === 'sql' && tab.session?.inTx) {
+    if (!window.confirm('当前手动事务未提交，关闭标签页将回滚事务，确定吗？')) return;
+  }
   if (!force && tab.kind === 'sql' && tab.dirty && tab.content.trim()) {
     if (!window.confirm('标签页有未提交内容，确定关闭吗？')) return;
   }
@@ -221,14 +230,6 @@ export function finishExecution(id: string, statements?: StatementResult[]): voi
   } else if (tab.pendingGroup.length) {
     tab.resultGroups.push(tab.pendingGroup);
   }
-  // TEMP-DEBUG: 上报前端收到的结果形状
-  const pushed = tab.resultGroups[tab.resultGroups.length - 1];
-  const shape = (pushed ?? []).map((s) => ({
-    idx: s.index, cols: s.columns?.length ?? 0, rows: s.rows?.length ?? 0, rc: s.rowCount, dur: s.durationMs,
-  }));
-  void import('../lib/api').then((m) =>
-    m.api.reportDebug('finishExecution src=' + (statements ? 'resp' : 'events') +
-      ' shape=' + JSON.stringify(shape) + ' pending=' + tab.pendingGroup.length)).catch(() => {});
   if (tab.resultGroups.length) {
     tab.activeGroup = tab.resultGroups.length - 1;
   }
@@ -323,6 +324,12 @@ export async function ensureSession(tab: EditorTab): Promise<boolean> {
 // 全局键盘快捷键处理。
 export function initShortcuts(): void {
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'F5') {
+      e.preventDefault();
+      e.stopPropagation();
+      window.dispatchEvent(new Event('pgpilot:refresh-tree'));
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
     const key = e.key.toLowerCase();
@@ -340,7 +347,7 @@ export function initShortcuts(): void {
       e.preventDefault();
       e.stopPropagation();
       window.dispatchEvent(new CustomEvent('pgpilot:open-history'));
-    } else if (key === 'p' && e.shiftKey) {
+    } else if (key === 'p') {
       e.preventDefault();
       e.stopPropagation();
       window.dispatchEvent(new CustomEvent('pgpilot:open-search'));
@@ -348,6 +355,14 @@ export function initShortcuts(): void {
       e.preventDefault();
       e.stopPropagation();
       window.dispatchEvent(new CustomEvent('pgpilot:format'));
+    } else if (key === 'e' && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.dispatchEvent(new CustomEvent('pgpilot:explain'));
+    } else if (key === 'enter' && e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.dispatchEvent(new CustomEvent('pgpilot:run-all'));
     } else if (key === 'enter') {
       e.preventDefault();
       e.stopPropagation();

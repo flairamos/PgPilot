@@ -24,6 +24,7 @@
   let promptState = $state<null | {
     title: string; label: string; value: string; selectOptions: string[] | null; action: (v: string) => void;
   }>(null);
+  let pwPrompt = $state<null | { conn: ConnView; error: string }>(null);
 
   // 分组视图数据 = 显式分组（含空分组）∪ 连接引用分组；未分组排最后。
   const groupsView = $derived.by(() => {
@@ -47,9 +48,6 @@
       out.push([g, kept]);
     }
     out.sort((a, b) => (a[0] === ungrouped ? 1 : b[0] === ungrouped ? -1 : a[0].localeCompare(b[0])));
-    console.log('[DBG groupsView] buckets=', JSON.stringify(Array.from(buckets.keys())),
-      'conns=', connStore.conns.length, 'groups=', connStore.groups.length,
-      'kw=', JSON.stringify(kw), 'out=', JSON.stringify(out.map(([g, l]) => [g, l.length])));
     return out;
   });
 
@@ -80,11 +78,21 @@
 
   async function testConn(c: ConnView) {
     toast('info', i.conn.testing);
-    const r = await api.testConn(toInput(c));
-    if (r.success) {
-      toast('success', `${i.conn.testOk} · ${r.serverVersion ?? ''} · ${r.latencyMs}ms`);
-    } else {
-      toast('error', i.conn.testFail);
+    try {
+      const r = await api.testConn(toInput(c));
+      if (r.success) {
+        toast('success', `${i.conn.testOk} · ${r.serverVersion ?? ''} · ${r.latencyMs}ms`);
+      } else {
+        const kind = r.error?.kind;
+        const label =
+          kind === 'auth' ? i.conn.authFailed
+          : kind === 'network' || kind === 'timeout' ? i.conn.networkError
+          : kind === 'ssl' ? i.conn.sslError
+          : i.conn.testFail;
+        toast('error', `${label}\n${r.error?.message ?? ''}`, 9000);
+      }
+    } catch (e) {
+      toast('error', errText(e), 8000);
     }
   }
 
@@ -101,14 +109,45 @@
   // 双击连接：打开连接 → 打开默认库 → SQL 标签页。
   async function toggleConn(c: ConnView) {
     if (!connStore.openDbs[c.id]) {
-      await connectConn(c.id);
+      // 先尝试连接；认证失败再询问密码（避免 trust/peer 连接被无谓打断，F-C02）。
+      try {
+        await connectConn(c.id);
+      } catch (e) {
+        const msg = errText(e);
+        if (/认证|password|authentication/i.test(msg)) {
+          pwPrompt = { conn: c, error: msg };
+        } else {
+          toast('error', msg, 8000);
+        }
+        return;
+      }
     }
+    await openDefaultDb(c);
+  }
+
+  async function openDefaultDb(c: ConnView) {
     const dbs = connStore.openDbs[c.id] ?? [];
     if (!dbs.length) return;
     expandedConns[c.id] = true;
     // 默认打开配置库或 postgres。
     const target = dbs.includes(c.database) ? c.database : dbs.includes('postgres') ? 'postgres' : dbs[0];
     await openDatabase(c.id, target);
+  }
+
+  // 密码提示确认：可选保存到凭据管理器，成功后继续打开默认库。
+  async function submitPassword(v: string, save: boolean) {
+    const target = pwPrompt;
+    if (!target) return;
+    try {
+      if (save) await api.savePassword(target.conn.id, v);
+      await connectConn(target.conn.id, v);
+      await refresh();
+      pwPrompt = null;
+      const fresh = connStore.conns.find((x) => x.id === target.conn.id) ?? target.conn;
+      await openDefaultDb(fresh);
+    } catch (e) {
+      pwPrompt = { conn: target.conn, error: errText(e) };
+    }
   }
 
   // 双击数据库：打开库 + 新建查询标签页。
@@ -313,6 +352,9 @@
                   <span class="twist" />
                   <span class="node-icon">🗄️</span>
                   <span class="node-label">{db}</span>
+                  {#if connStore.dbSizes[c.id]?.[db]}
+                    <span class="db-size">{connStore.dbSizes[c.id][db]}</span>
+                  {/if}
                 </div>
               {/each}
             {/if}
@@ -353,6 +395,21 @@
     danger
     onConfirm={confirmDelete}
     onCancel={() => (deleteTarget = null)}
+  />
+{/if}
+
+{#if pwPrompt}
+  <PromptDialog
+    title={`${i.conn.passwordPrompt} · ${pwPrompt.conn.name}`}
+    label={i.conn.password}
+    inputType="password"
+    trim={false}
+    required
+    note={pwPrompt.error || i.conn.passwordPromptNote}
+    checkboxLabel={i.conn.savePassword}
+    checked={pwPrompt.conn.savePassword}
+    onConfirm={(v, save) => void submitPassword(v, save)}
+    onCancel={() => (pwPrompt = null)}
   />
 {/if}
 
@@ -406,6 +463,11 @@
   }
   .db-row {
     padding-left: 22px;
+  }
+  .db-size {
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--text-faint);
   }
   .conn-dot {
     width: 8px;

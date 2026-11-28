@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"time"
 	"path/filepath"
 	"sync"
 
@@ -33,6 +32,10 @@ type App struct {
 	mu        sync.Mutex
 	appRef    *application.App
 	uploadSeq int
+
+	// transientMu 保护本会话临时密码（未保存密码的连接，仅内存）。
+	transientMu sync.RWMutex
+	transientPw map[string]string
 }
 
 // New 创建应用层。
@@ -46,7 +49,7 @@ func New() (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("初始化历史存储失败: %w", err)
 	}
-	a := &App{ConnMgr: cm, SessMgr: sm, History: hist}
+	a := &App{ConnMgr: cm, SessMgr: sm, History: hist, transientPw: map[string]string{}}
 	sm.SetStatusReporter(a.reportConnStatus)
 	a.settings = LoadSettings()
 	return a, nil
@@ -94,6 +97,32 @@ func (a *App) reportConnStatus(key session.ConnKey, status, message string) {
 func (a *App) Shutdown() {
 	a.SessMgr.Shutdown()
 	_ = a.History.Close()
+	a.transientMu.Lock()
+	a.transientPw = map[string]string{}
+	a.transientMu.Unlock()
+}
+
+// SetTransientPassword 记录本会话临时密码（未勾选保存时使用；不落盘）。
+func (a *App) SetTransientPassword(connID, password string) {
+	if connID == "" {
+		return
+	}
+	a.transientMu.Lock()
+	if password == "" {
+		delete(a.transientPw, connID)
+	} else {
+		a.transientPw[connID] = password
+	}
+	a.transientMu.Unlock()
+}
+
+// ClearTransientPassword 清除临时密码。
+func (a *App) ClearTransientPassword(connID string) { a.SetTransientPassword(connID, "") }
+
+func (a *App) transientPassword(connID string) string {
+	a.transientMu.RLock()
+	defer a.transientMu.RUnlock()
+	return a.transientPw[connID]
 }
 
 // ---------------------------------------------------------------------------
@@ -110,6 +139,8 @@ type Settings struct {
 	DangerConfirm      bool   `json:"dangerConfirm"`
 	EditorWordWrap     bool   `json:"editorWordWrap"`
 	CheckUpdateOnStart bool   `json:"checkUpdateOnStart"`
+	// ExecScope Ctrl+Enter 默认执行范围：current（当前语句/选区）或 all（整个脚本）。
+	ExecScope string `json:"execScope"`
 }
 
 // DefaultSettings 默认设置（F-A02）。
@@ -124,6 +155,7 @@ func DefaultSettings() *Settings {
 		DangerConfirm:      true,
 		EditorWordWrap:     false,
 		CheckUpdateOnStart: true,
+		ExecScope:          "current",
 	}
 }
 
@@ -170,6 +202,9 @@ func (s *Settings) normalize() {
 	default:
 		s.Theme = "system"
 	}
+	if s.ExecScope != "all" {
+		s.ExecScope = "current"
+	}
 }
 
 // SaveSettings 保存设置。
@@ -211,25 +246,6 @@ func (a *App) ReportConnIssue(key session.ConnKey, message string) {
 		Status:   "degraded",
 		Message:  message,
 	})
-}
-
-// ReportDebug TEMP-DEBUG：前端诊断信息落盘（布局排查用，随调试移除）。
-func (a *App) ReportDebug(info string) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return
-	}
-	dir := filepath.Join(base, AppName)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return
-	}
-	f, err := os.OpenFile(filepath.Join(dir, "debug.log"),
-		os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	fmt.Fprintf(f, "[%s] %s\n", time.Now().Format("15:04:05.000"), info)
 }
 
 // FormatSQL 格式化 SQL（F-E08）。

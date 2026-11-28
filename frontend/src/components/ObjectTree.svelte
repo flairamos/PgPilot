@@ -76,6 +76,37 @@
     rebuildRoots();
   });
 
+  // F5 刷新选中节点/当前数据库；DDL 执行后刷新对应数据库节点。
+  $effect(() => {
+    const onRefresh = () => refreshSelected();
+    const onSchemaChanged = (ev: Event) => {
+      const d = (ev as CustomEvent).detail as { connId?: string; database?: string };
+      if (!d?.connId || !d?.database) return;
+      const db = findNode(`${d.connId}/${d.database}`);
+      if (db?.loaded) void refreshNode(db);
+    };
+    window.addEventListener('pgpilot:refresh-tree', onRefresh);
+    window.addEventListener('pgpilot:schema-changed', onSchemaChanged);
+    return () => {
+      window.removeEventListener('pgpilot:refresh-tree', onRefresh);
+      window.removeEventListener('pgpilot:schema-changed', onSchemaChanged);
+    };
+  });
+
+  function refreshSelected() {
+    const n = selectedId ? findNode(selectedId) : null;
+    if (!n) {
+      if (root[0]) void refreshNode(root[0]);
+      return;
+    }
+    if (n.kind === 'leaf') {
+      const db = n.connId && n.database ? findNode(`${n.connId}/${n.database}`) : null;
+      if (db) void refreshNode(db);
+      return;
+    }
+    void refreshNode(n);
+  }
+
   // 过滤：已加载节点中按名称匹配（前端过滤）。
   function passFilter(n: TreeNode): boolean {
     const kw = filterText.trim().toLowerCase();
@@ -126,8 +157,6 @@
           return loadSchemaGroups(n);
         case 'tablegroup':
           return await loadTableGroupChildren(n);
-        case 'funcgroup':
-          return await loadFuncGroupChildren(n);
         case 'table':
           return await loadTableChildren(n);
         case 'cols':
@@ -145,7 +174,7 @@
   }
 
   async function loadSchemas(n: TreeNode): Promise<TreeNode[]> {
-    const schemas = await api.schemas(n.connId!, n.database!);
+    const schemas = (await api.schemas(n.connId!, n.database!)) ?? [];
     return schemas.map((s) => ({
       id: `${n.id}/sch/${s}`,
       label: s,
@@ -186,7 +215,7 @@
   async function loadTableGroupChildren(n: TreeNode): Promise<TreeNode[]> {
     const groups = ['tables', 'views', 'matviews'] as const;
     if ((groups as readonly string[]).includes(n.objType ?? '')) {
-      const all = await api.tables(n.connId!, n.database!, n.schema!);
+      const all = (await api.tables(n.connId!, n.database!, n.schema!)) ?? [];
       const want =
         n.objType === 'tables' ? 'table' : n.objType === 'views' ? 'view' : 'materialized_view';
       const list = all.filter((t) => t.type === want || (want === 'table' && (t.type === 'foreign_table' || t.type === 'partitioned_table')));
@@ -206,8 +235,25 @@
         tableInfo: t,
       }));
     }
+    if (n.objType === 'functions') {
+      const fns = (await api.functions(n.connId!, n.database!, n.schema!)) ?? [];
+      return fns.map((f) => ({
+        id: `${n.id}/fn/${f.name}/${f.args}`,
+        label: `${f.name}(${f.args})`,
+        icon: f.kind === 'procedure' ? '⚙️' : 'ƒ',
+        kind: 'leaf',
+        expanded: false,
+        loaded: true,
+        children: [],
+        connId: n.connId,
+        database: n.database,
+        schema: n.schema,
+        funcInfo: f,
+        objType: f.kind,
+      }));
+    }
     if (n.objType === 'sequences') {
-      const seqs = await api.sequences(n.connId!, n.database!, n.schema!);
+      const seqs = (await api.sequences(n.connId!, n.database!, n.schema!)) ?? [];
       return seqs.map((s) => ({
         id: `${n.id}/seq/${s.name}`,
         label: s.name,
@@ -224,24 +270,6 @@
       }));
     }
     return [];
-  }
-
-  async function loadFuncGroupChildren(n: TreeNode): Promise<TreeNode[]> {
-    const fns = await api.functions(n.connId!, n.database!, n.schema!);
-    return fns.map((f) => ({
-      id: `${n.id}/fn/${f.name}/${f.args}`,
-      label: `${f.name}(${f.args})`,
-      icon: f.kind === 'procedure' ? '⚙️' : 'ƒ',
-      kind: 'leaf',
-      expanded: false,
-      loaded: true,
-      children: [],
-      connId: n.connId,
-      database: n.database,
-      schema: n.schema,
-      funcInfo: f,
-      objType: f.kind,
-    }));
   }
 
   async function loadTableChildren(n: TreeNode): Promise<TreeNode[]> {
@@ -274,7 +302,7 @@
     const { connId, database, schema, table, objType } = n;
     if (!connId || !database || !schema || !table) return [];
     if (objType === 'cols' || n.kind === 'cols') {
-      const cols = await api.columns(connId, database, schema, table);
+      const cols = (await api.columns(connId, database, schema, table)) ?? [];
       return cols.map((c) => ({
         id: `${n.id}/col/${c.name}`,
         label: `${c.name} : ${c.dataType}${c.nullable ? '' : ' NOT NULL'}`,
@@ -286,7 +314,7 @@
       }));
     }
     if (objType === 'idx') {
-      const idx = await api.indexes(connId, database, schema, table);
+      const idx = (await api.indexes(connId, database, schema, table)) ?? [];
       return idx.map((ix) => ({
         id: `${n.id}/idx/${ix.name}`,
         label: ix.name + (ix.isPrimary ? ' (PK)' : ix.isUnique ? ' (U)' : ''),
@@ -298,10 +326,10 @@
       }));
     }
     if (objType === 'cons') {
-      const cons = await api.constraints(connId, database, schema, table);
+      const cons = (await api.constraints(connId, database, schema, table)) ?? [];
       return cons.map((c) => ({
         id: `${n.id}/con/${c.name}`,
-        label: `${c.name} [${c.type.toUpperCase()}] ${c.columns.join(',')}`,
+        label: `${c.name} [${c.type.toUpperCase()}] ${(c.columns ?? []).join(',')}`,
         icon: '🔗',
         kind: 'leaf',
         expanded: false,
@@ -310,7 +338,7 @@
       }));
     }
     if (objType === 'trg') {
-      const trs = await api.triggers(connId, database, schema, table);
+      const trs = (await api.triggers(connId, database, schema, table)) ?? [];
       return trs.map((tr) => ({
         id: `${n.id}/trg/${tr.name}`,
         label: `${tr.name} ${tr.timing} ${tr.events}`,
@@ -336,6 +364,7 @@
     e.stopPropagation();
     selectedId = n.id;
     const items: import('./ContextMenu.svelte').MenuItem[] = [
+      { label: i.tree.copyName, action: () => void copyNodeName(n) },
       { label: i.tree.refresh, action: () => void refreshNode(n) },
     ];
     if (n.kind === 'database') {
@@ -355,8 +384,11 @@
       items.push({ label: i.tree.genUpdate, action: () => void genSQL(n, 'update') });
       items.push({ label: i.tree.genDelete, action: () => void genSQL(n, 'delete') });
     }
-    if (n.kind === 'leaf' && (n.objType === 'function' || n.objType === 'procedure' || n.objType === 'aggregate' || n.objType === 'window')) {
+    if (n.kind === 'leaf' && n.funcInfo) {
       items.unshift({ label: i.tree.ddl, action: () => createDetailTab(n.connId!, n.database!, n.schema!, n.funcInfo!.name, n.objType ?? 'function') });
+    }
+    if (n.kind === 'leaf' && n.seqInfo) {
+      items.unshift({ label: i.tree.ddl, action: () => createDetailTab(n.connId!, n.database!, n.schema!, n.seqInfo!.name, 'sequence') });
     }
     ctxMenu = { x: e.clientX, y: e.clientY, items };
   }
@@ -413,7 +445,7 @@
       toast('success', `${dbForm.name} 创建成功`);
       // 刷新：重连展示库列表。
       const { connectConn } = await import('../stores/conn.svelte');
-      void connectConn(activeConnId);
+      connectConn(activeConnId).catch((e2) => toast('error', errText(e2), 8000));
     } catch (e) {
       toast('error', errText(e), 8000); // PG 原始错误透传
     }
@@ -447,10 +479,33 @@
     beginCreateDb();
   }
 
-  // 选中节点的双击行为：表 → 详情。
+  // 节点原始名称（复制名称用，不带类型/参数后缀）。
+  function nodeName(n: TreeNode): string {
+    if (n.table) return n.table;
+    if (n.funcInfo) return n.funcInfo.name;
+    if (n.seqInfo) return n.seqInfo.name;
+    if (n.schema) return n.schema;
+    if (n.database) return n.database;
+    return n.label;
+  }
+
+  async function copyNodeName(n: TreeNode) {
+    try {
+      await navigator.clipboard.writeText(nodeName(n));
+      toast('success', i.io.copied);
+    } catch {
+      toast('error', '复制失败');
+    }
+  }
+
+  // 选中节点的双击行为：表 → 详情；函数/序列 → 详情（DDL）。
   function onNodeDblClick(n: TreeNode) {
     if (n.kind === 'table') {
       createDetailTab(n.connId!, n.database!, n.schema!, n.table!, n.objType ?? 'table');
+    } else if (n.kind === 'leaf' && n.funcInfo) {
+      createDetailTab(n.connId!, n.database!, n.schema!, n.funcInfo.name, n.objType ?? 'function');
+    } else if (n.kind === 'leaf' && n.seqInfo) {
+      createDetailTab(n.connId!, n.database!, n.schema!, n.seqInfo.name, 'sequence');
     }
   }
 </script>

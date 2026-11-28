@@ -1,8 +1,10 @@
 <script lang="ts">
   // 底部状态栏（F-C05 颜色条 / 事务状态 / 连接状态）。
   import { t } from '../i18n/zh-cn';
-  import { connStore, connColor } from '../stores/conn.svelte';
+  import { errText } from '../lib/api';
+  import { connStore, connColor, connectConn, disconnectConn, openDatabase, statusOf } from '../stores/conn.svelte';
   import { tabStore } from '../stores/tabs.svelte';
+  import { toast } from '../stores/app.svelte';
 
   const i = $derived(t());
 
@@ -22,6 +24,21 @@
   const activeConn = $derived(
     active?.session ? connStore.conns.find((c) => c.id === active.session!.connId) : undefined,
   );
+  const status = $derived(activeConn ? statusOf(activeConn.id) : 'closed');
+  const degraded = $derived(status === 'degraded' || status === 'error');
+
+  async function reconnect() {
+    if (!activeConn) return;
+    const db = connStore.activeDbs[activeConn.id] || activeConn.database;
+    try {
+      await disconnectConn(activeConn.id);
+      await connectConn(activeConn.id);
+      if (db) await openDatabase(activeConn.id, db);
+      toast('success', i.common.reconnect + ' ✓');
+    } catch (e) {
+      toast('error', errText(e), 8000);
+    }
+  }
 </script>
 
 <div class="statusbar">
@@ -31,7 +48,18 @@
     {#if active?.session}
       <span class="text-faint">/ {active.session.database}</span>
     {/if}
-    <span class="dot ok" title={i.common.connected} />
+    {#if degraded}
+      <button class="ghost small" style="color:var(--danger)" title={connStore.statusMsg[activeConn.id] ?? ''} onclick={() => void reconnect()}>
+        {i.common.connLost} · {i.common.reconnect}
+      </button>
+    {:else}
+      <span
+        class="dot"
+        class:ok={status === 'open'}
+        class:connecting={status === 'connecting'}
+        title={status === 'open' ? i.common.connected : status === 'connecting' ? i.common.connecting : i.common.disconnected}
+      />
+    {/if}
   {:else}
     <span class="text-faint">{i.common.disconnected}</span>
   {/if}

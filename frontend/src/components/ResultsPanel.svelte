@@ -32,6 +32,7 @@
   let ctxMenu = $state<{ items: import('./ContextMenu.svelte').MenuItem[]; x: number; y: number } | null>(null);
   let explainRoot = $state<ExplainRoot | null>(null);
   let explainOpen = $state(false);
+  let explainText = $state(false);
 
   const currentGroup = $derived(groups[activeGroup] ?? []);
   const hasRows = (st: StatementResult) => st.columns.length > 0;
@@ -119,6 +120,7 @@
   export async function runExplain(sql: string, analyze: boolean) {
     try {
       explainRoot = await api.explain(connId, database, sql, analyze);
+      explainText = false;
       explainOpen = true;
     } catch (e) {
       toast('error', errText(e), 8000);
@@ -302,10 +304,13 @@
     <div class="dialog" style="width: 780px; height: 80vh">
       <div class="dialog-head">
         {i.explain.title}
+        <span style="flex:1" />
+        <button class="small" class:primary={!explainText} onclick={() => (explainText = false)}>{i.explain.toggleTree}</button>
+        <button class="small" class:primary={explainText} onclick={() => (explainText = true)}>{i.explain.toggleText}</button>
         <button class="ghost small" onclick={() => (explainOpen = false)}>✕</button>
       </div>
       <div class="dialog-body" style="flex: 1">
-        <ExplainView root={explainRoot} />
+        <ExplainView root={explainRoot} textView={explainText} />
       </div>
     </div>
   </div>

@@ -1,7 +1,7 @@
 // PgPilot UI E2E：Playwright 驱动 headless Chromium 验证完整界面流程。
 import { chromium } from 'playwright';
 
-const BASE = 'http://127.0.0.1:8080';
+const BASE = process.env.PGPILOT_E2E_BASE || 'http://127.0.0.1:8080';
 const CONN_NAME = `UI测试-${Date.now().toString(36)}`;
 let pass = 0, fail = 0;
 const ok = (name, cond, detail = '') => {
@@ -92,7 +92,23 @@ const run = async () => {
     ok('耗时统计显示', results.includes('耗时'), results.slice(0, 200));
   }
 
-  // 8. 危险 SQL 防呆（headless 下 window.confirm 自动返回 false → 被拦截）
+  // 8. 执行计划入口（F-R06）
+  if ((await editor.count()) > 0) {
+    await editor.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('SELECT 1 AS plan_only');
+    await page.waitForTimeout(300);
+    const explainBtn = page.locator('.toolbar button', { hasText: '执行计划' });
+    ok('执行计划按钮存在', (await explainBtn.count()) >= 1);
+    await explainBtn.first().click();
+    await page.waitForTimeout(2000);
+    ok('执行计划可视化', (await page.locator('.explain-tree').count()) >= 1);
+    const closeExplain = page.locator('.dialog-head button', { hasText: '✕' });
+    if ((await closeExplain.count()) > 0) await closeExplain.last().click();
+    await page.waitForTimeout(300);
+  }
+
+  // 9. 危险 SQL 防呆（headless 下 window.confirm 自动返回 false → 被拦截）
   if ((await editor.count()) > 0) {
     await editor.click();
     await page.keyboard.press('Control+A');
@@ -117,8 +133,8 @@ const run = async () => {
     await page.waitForTimeout(500);
   }
 
-  // 10. 快捷搜索（Ctrl+Shift+P）
-  await page.keyboard.press('Control+Shift+p');
+  // 10. 快捷搜索（Ctrl+P）
+  await page.keyboard.press('Control+p');
   await page.waitForTimeout(700);
   ok('全局搜索面板', (await page.locator('input[placeholder*="搜索"]').count()) >= 1);
   await page.keyboard.press('Escape');

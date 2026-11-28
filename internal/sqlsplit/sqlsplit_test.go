@@ -144,3 +144,36 @@ func TestScanDollarQuoted_Unclosed(t *testing.T) {
 		t.Fatalf("want 1, got %d", len(got))
 	}
 }
+
+func TestStatementAt(t *testing.T) {
+	in := "SELECT 1;\n\nSELECT 2;\nSELECT 3"
+	cases := []struct {
+		name string
+		off  int
+		want string
+	}{
+		{"start", 0, "SELECT 1"},
+		{"middle", 5, "SELECT 1"},
+		{"semicolon", 8, "SELECT 1"},
+		{"just after semicolon", 9, "SELECT 1"},
+		{"blank line", 10, "SELECT 2"},
+		{"second start", 11, "SELECT 2"},
+		{"second end", 19, "SELECT 2"},
+		{"second newline", 20, "SELECT 2"},
+		{"third start", 21, "SELECT 3"},
+		{"beyond end", 500, "SELECT 3"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := StatementAt(in, c.off); got != c.want {
+				t.Fatalf("StatementAt(%q, %d) = %q, want %q", in, c.off, got, c.want)
+			}
+		})
+	}
+	if got := StatementAt("   ", 0); got != "" {
+		t.Fatalf("empty input should return empty, got %q", got)
+	}
+	if got := StatementAt("SELECT $$a;b$$; SELECT 2", 9); got != "SELECT $$a;b$$" {
+		t.Fatalf("cursor inside dollar quote should stay in statement, got %q", got)
+	}
+}

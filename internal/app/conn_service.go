@@ -104,6 +104,12 @@ func (s *ConnectionService) Save(in ConnInput) (ConnView, error) {
 	} else if in.SSHCredentials.Passphrase != "" {
 		_ = s.a.ConnMgr.SetSSHSecret(c.ID, "", in.SSHCredentials.Passphrase)
 	}
+	// 密码变更同步到本会话缓存；取消保存则清掉临时密码。
+	if in.SavePassword && in.Password != "" {
+		s.a.SetTransientPassword(c.ID, in.Password)
+	} else if !in.SavePassword {
+		s.a.ClearTransientPassword(c.ID)
+	}
 	updated, _ := s.a.ConnMgr.Get(c.ID)
 	return updated, nil
 }
@@ -182,11 +188,42 @@ type DatabaseInfo struct {
 // Connect 连接配置指向的实例（使用配置中的默认库；失败时回退 postgres 库），
 // 返回数据库列表（F-C06）。
 func (s *ConnectionService) Connect(id string) ([]DatabaseInfo, error) {
+	return s.connect(id, "")
+}
+
+// ConnectWithPassword 使用本次输入的密码连接（不要求保存密码，F-C02）。
+// 密码仅保存在本会话内存中，供后续打开数据库复用。
+func (s *ConnectionService) ConnectWithPassword(id, password string) ([]DatabaseInfo, error) {
+	s.a.SetTransientPassword(id, password)
+	return s.connect(id, password)
+}
+
+// SavePassword 将密码写入凭据管理器并标记该连接为“保存密码”。
+func (s *ConnectionService) SavePassword(id, password string) error {
+	c, err := s.a.ConnMgr.Get(id)
+	if err != nil {
+		return err
+	}
+	if err := s.a.ConnMgr.SetCredential(id, password); err != nil {
+		return err
+	}
+	c.SavePassword = true
+	if err := s.a.ConnMgr.Update(c); err != nil {
+		return err
+	}
+	s.a.SetTransientPassword(id, password)
+	return nil
+}
+
+func (s *ConnectionService) connect(id, password string) ([]DatabaseInfo, error) {
 	cfgView, err := s.a.ConnMgr.Get(id)
 	if err != nil {
 		return nil, err
 	}
 	in := inputFromView(cfgView)
+	if password != "" {
+		in.Password = password
+	}
 	cfg, err := s.buildDriverConfig(in, false)
 	if err != nil {
 		return nil, err
@@ -215,9 +252,19 @@ func (s *ConnectionService) Connect(id string) ([]DatabaseInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	sizes := map[string]string{}
+	if sizeRes, serr := mc.Conn.Query(ctx,
+		`SELECT datname, pg_size_pretty(pg_database_size(datname)) FROM pg_database`,
+		nil, 1000); serr == nil {
+		for _, r := range sizeRes.Rows {
+			if len(r) >= 2 && r[0] != nil && r[1] != nil {
+				sizes[*r[0]] = *r[1]
+			}
+		}
+	}
 	out := make([]DatabaseInfo, 0, len(dbs))
 	for _, n := range dbs {
-		out = append(out, DatabaseInfo{Name: n})
+		out = append(out, DatabaseInfo{Name: n, Size: sizes[n]})
 	}
 	return out, nil
 }
@@ -300,11 +347,13 @@ func (s *ConnectionService) buildDriverConfig(in ConnInput, forTest bool) (drive
 		cfg.SSLMode = "disable"
 	}
 
-	// 密码：入参优先，其次凭据管理器。
-	if in.SavePassword && in.Password != "" {
+	// 密码优先级：显式输入（测试/本次连接）→ 本会话临时密码 → 凭据管理器。
+	if in.Password != "" {
 		cfg.Password = in.Password
 	} else if in.ID != "" {
-		if pw, ok, _ := s.a.ConnMgr.ResolvePassword(in.ID); ok {
+		if pw := s.a.transientPassword(in.ID); pw != "" {
+			cfg.Password = pw
+		} else if pw, ok, _ := s.a.ConnMgr.ResolvePassword(in.ID); ok {
 			cfg.Password = pw
 		}
 	}

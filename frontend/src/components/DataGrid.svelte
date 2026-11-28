@@ -1,6 +1,7 @@
 <script lang="ts">
   // 数据网格（M-GRID）：AG Grid Community 惰性加载；
   // 浏览/排序/筛选（SQL 重查）、编辑暂存、提交回滚（F-G01~G08）。
+  import { onMount } from 'svelte';
   import { t } from '../i18n/zh-cn';
   import { api, errText } from '../lib/api';
   import { appState, toast } from '../stores/app.svelte';
@@ -19,8 +20,10 @@
   let browse = $state<BrowseResult | null>(null);
   let loading = $state(false);
   let page = $state(0);
+  // 总行数缓存：翻页请求不再 COUNT；-1 表示尚未统计。
+  let knownTotal = $state(-1);
   const pageSize = $derived(appState.settings.pageSize);
-  const pages = $derived(browse ? Math.max(1, Math.ceil(browse.total / pageSize)) : 1);
+  const pages = $derived(knownTotal >= 0 ? Math.max(1, Math.ceil(knownTotal / pageSize)) : 1);
 
   // 筛选状态。
   let filters = $state<GridFilter[]>([]);
@@ -32,10 +35,24 @@
   // 编辑暂存（F-G06/G07）。
   interface PendingDelete { key: RowKey; rowIdx: number }
   interface PendingUpdate { key: RowKey; column: string; value: string | null; rowIdx: number; colIdx: number }
+  /** 新增行单元格三态：未触碰（走默认值）/ 显式值 / 显式 NULL。 */
+  interface InsertCell { value: string | null; touched: boolean }
+  interface PendingInsert { cells: Record<string, InsertCell> }
   let pendingDeletes = $state<PendingDelete[]>([]);
   let pendingUpdates = $state<PendingUpdate[]>([]);
-  let pendingInserts = $state<{ values: Record<string, string | null> }[]>([]);
+  let pendingInserts = $state<PendingInsert[]>([]);
   const pendingCount = $derived(pendingDeletes.length + pendingUpdates.length + pendingInserts.length);
+
+  // 提交失败定位（后端按 delete → update → insert 顺序返回下标）。
+  let failedCell = $state<{ row: number; col: number } | null>(null);
+  let failedDelete = $state<number | null>(null);
+  let failedInsert = $state<number | null>(null);
+
+  // 同步未提交状态到标签页（关闭保护）。
+  $effect(() => {
+    tab.gridDirty = pendingCount > 0;
+    tab.gridPending = pendingCount;
+  });
 
   // 单元格视图状态。
   let cellViewer = $state<{ value: string; isJson: boolean } | null>(null);
@@ -48,15 +65,14 @@
   const editable = $derived(browse?.editable ?? false);
   const pkCols = $derived(browse?.pkCols ?? []);
 
-  $effect(() => {
-    page = 0;
+  onMount(() => {
     void load();
   });
 
   async function load() {
     loading = true;
     try {
-      browse = await api.browseTable({
+      const res = await api.browseTable({
         connId: grid.connId,
         database: grid.database,
         schema: grid.schema,
@@ -66,7 +82,10 @@
         orderBy: orderBy,
         offset: page * pageSize,
         limit: pageSize,
+        count: page === 0 || knownTotal < 0,
       });
+      browse = res;
+      if (res.totalCounted && res.total >= 0) knownTotal = res.total;
     } catch (e) {
       toast('error', errText(e), 6000);
     } finally {
@@ -85,12 +104,14 @@
     }
     orderByInput = orderBy;
     page = 0;
+    knownTotal = -1;
     void load();
   }
 
   function applyOrderBy() {
     orderBy = orderByInput.trim();
     page = 0;
+    knownTotal = -1;
     void load();
   }
 
@@ -104,6 +125,7 @@
 
   function applyFilters() {
     page = 0;
+    knownTotal = -1;
     void load();
   }
 
@@ -113,6 +135,7 @@
     orderBy = '';
     orderByInput = '';
     page = 0;
+    knownTotal = -1;
     void load();
   }
 
@@ -232,13 +255,26 @@
   // ---- 增删行（F-G05）----
   function addRow() {
     if (!editable || !browse) return;
-    const values: Record<string, string | null> = {};
-    for (const c of browse.columns) values[c.name] = null;
-    pendingInserts.push({ values });
+    const cells: Record<string, InsertCell> = {};
+    for (const c of browse.columns) cells[c.name] = { value: null, touched: false };
+    pendingInserts.push({ cells });
+  }
+
+  function setInsertValue(ins: PendingInsert, col: string, raw: string) {
+    ins.cells[col] = { value: raw, touched: true };
+  }
+
+  function setInsertNull(ins: PendingInsert, col: string) {
+    const cur = ins.cells[col];
+    // 再次点击 ∅ 取消 NULL，回到未触碰。
+    ins.cells[col] = cur?.touched && cur.value === null
+      ? { value: null, touched: false }
+      : { value: null, touched: true };
   }
 
   function deleteSelectedRow(rowIdx: number) {
     if (!editable || !browse) return;
+    if (!window.confirm(i.grid.deleteRowConfirm.replace('{n}', '1'))) return;
     const key = rowKey(rowIdx);
     if (!key) return;
     pendingDeletes.push({ key, rowIdx });
@@ -248,6 +284,11 @@
     pendingDeletes = [];
     pendingUpdates = [];
     pendingInserts = [];
+    failedCell = null;
+    failedDelete = null;
+    failedInsert = null;
+    page = 0;
+    knownTotal = -1;
     void load();
   }
 
@@ -258,16 +299,29 @@
     if (!pendingCount || !browse) return;
     submitting = true;
     lastReport = null;
+    failedCell = null;
+    failedDelete = null;
+    failedInsert = null;
     try {
       const updates: RowUpdate[] = pendingUpdates.map((u) => ({
         key: u.key, column: u.column, value: u.value,
       }));
       const deletes: RowKey[] = pendingDeletes.map((d) => d.key);
-      const inserts: RowInsert[] = pendingInserts.map((p) => ({
-        values: Object.fromEntries(
-          Object.entries(p.values).filter(([, v]) => v !== null).map(([k, v]) => [k, v]),
-        ),
-      }));
+      let emptyRows = 0;
+      const inserts: RowInsert[] = [];
+      for (const p of pendingInserts) {
+        const values: Record<string, unknown> = {};
+        for (const [col, cell] of Object.entries(p.cells)) {
+          if (cell.touched) values[col] = cell.value;
+        }
+        if (Object.keys(values).length === 0) {
+          emptyRows++;
+          continue;
+        }
+        inserts.push({ values });
+      }
+      if (emptyRows > 0) toast('info', `已跳过 ${emptyRows} 行空记录（未填写任何列）`);
+
       const report = await api.updateRows({
         connId: grid.connId,
         database: grid.database,
@@ -275,22 +329,30 @@
         table: grid.table,
         updates, deletes, inserts,
       });
-      const failedErr = report.failedError as { message?: string } | undefined;
+      const failedErr = report.failedError as { message?: string; code?: string; hint?: string } | undefined;
       if (report.failedIndex >= 0) {
-        lastReport = { ok: false, text: `${i.grid.submitFailed}: ${failedErr?.message ?? ''}` };
-        toast('error', lastReport.text, 8000);
-        // 高亮失败行：加载失败下标对应行（简单实现：重载后按消息提示）。
-        await load();
-      } else {
-        lastReport = { ok: true, text: `${i.grid.submitted}: +${report.inserted} ~${report.updated} -${report.deleted}` };
-        toast('success', lastReport.text);
+        // 事务已整体回滚：保留 pending 供修正后重试，并定位失败项。
+        if (report.failedOp === 'delete') failedDelete = report.failedIndex;
+        else if (report.failedOp === 'update') {
+          const u = pendingUpdates[report.failedIndex];
+          if (u) failedCell = { row: u.rowIdx, col: u.colIdx };
+        } else if (report.failedOp === 'insert') failedInsert = report.failedIndex;
+        const detail = [failedErr?.code, failedErr?.message, failedErr?.hint].filter(Boolean).join(' · ');
+        lastReport = { ok: false, text: `${i.grid.submitFailed}: ${detail}` };
+        toast('error', lastReport.text, 9000);
+        return; // 不清空 pending，不重载，让用户看到并修正
       }
+      lastReport = { ok: true, text: `${i.grid.submitted}: +${report.inserted} ~${report.updated} -${report.deleted}` };
+      toast('success', lastReport.text);
       pendingDeletes = [];
       pendingUpdates = [];
       pendingInserts = [];
+      page = 0;
+      knownTotal = -1;
       await load();
     } catch (e) {
-      toast('error', errText(e), 8000);
+      // 网络/服务异常同样保留 pending。
+      toast('error', errText(e), 9000);
     } finally {
       submitting = false;
     }
@@ -398,7 +460,7 @@
     <span style="flex: 1" />
     {#if browse}
       <span class="text-soft">
-        {i.grid.total.replace('{n}', String(browse.total))} ·
+        {knownTotal < 0 ? '统计中…' : i.grid.total.replace('{n}', String(knownTotal))} ·
         {i.grid.page.replace('{page}', String(page + 1)).replace('{pages}', String(pages))}
       </span>
       <button class="small" disabled={page === 0} onclick={() => { page--; void load(); }}>◀</button>
@@ -480,7 +542,11 @@
           <tbody>
             {#each browse.rows.slice(startRow, endRow) as row, vi}
             {@const ri = startRow + vi}
-              <tr class:deleted={isDeletedRow(ri)} class:pending={pendingRowIdxs.has(ri)}>
+              <tr
+                class:deleted={isDeletedRow(ri)}
+                class:pending={pendingRowIdxs.has(ri)}
+                class:failed-row={failedCell?.row === ri || failedDelete === pendingDeletes.findIndex((d) => d.rowIdx === ri)}
+              >
                 <td class="rownum">
                   {browse.offset + ri + 1}
                   {#if editable}
@@ -494,6 +560,7 @@
                   <td
                     class="cell"
                     class:pending-cell={isPendingCell(ri, ci)}
+                    class:failed-cell={failedCell?.row === ri && failedCell?.col === ci}
                     ondblclick={() => (isJsonCol(col) ? openJsonEditor(ri, ci) : startEdit(ri, ci))}
                     oncontextmenu={(e) => { e.preventDefault(); startEdit(ri, ci); }}
                   >
@@ -527,11 +594,21 @@
               </tr>
             {/each}
             {#each pendingInserts as ins, ii}
-              <tr class="inserting">
+              <tr class="inserting" class:failed-row={failedInsert === ii}>
                 <td class="rownum">+{ii + 1}</td>
                 {#each browse.columns as c}
-                  <td class="cell">
-                    <input placeholder={c.dataType} bind:value={ins.values[c.name]} />
+                  <td class="cell insert-cell">
+                    <input
+                      class:null-input={ins.cells[c.name]?.touched && ins.cells[c.name]?.value === null}
+                      placeholder={ins.cells[c.name]?.touched && ins.cells[c.name]?.value === null ? 'NULL' : c.dataType}
+                      value={ins.cells[c.name]?.value ?? ''}
+                      oninput={(e) => setInsertValue(ins, c.name, (e.target as HTMLInputElement).value)}
+                    />
+                    <button
+                      class="ghost null-btn"
+                      title="设为 NULL / 取消"
+                      onclick={() => setInsertNull(ins, c.name)}
+                    >∅</button>
                   </td>
                 {/each}
               </tr>
@@ -663,8 +740,29 @@
     background: var(--ok-soft);
   }
   tr.inserting input {
-    width: 100%;
+    width: calc(100% - 18px);
     padding: 1px 4px;
+  }
+  .insert-cell {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .null-btn {
+    padding: 0 2px;
+    font-size: 10px;
+    line-height: 1;
+  }
+  .null-input {
+    font-style: italic;
+    color: var(--text-faint);
+  }
+  tr.failed-row td {
+    background: var(--danger-soft);
+  }
+  td.failed-cell {
+    outline: 2px solid var(--danger);
+    outline-offset: -2px;
   }
   .filterbar {
     display: flex;

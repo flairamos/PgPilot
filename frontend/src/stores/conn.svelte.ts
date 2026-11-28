@@ -1,6 +1,6 @@
 // 连接与对象树状态。
 import { api, errText } from '../lib/api';
-import { toast, toastError } from './app.svelte';
+import { toastError } from './app.svelte';
 import type { ConnView, DatabaseInfo } from '../lib/types';
 
 export interface DbNode {
@@ -16,6 +16,9 @@ interface ConnStoreState {
   openDbs: Record<string, string[]>;
   activeDbs: Record<string, string>; // connId → 当前选中数据库
   connecting: Record<string, boolean>;
+  dbSizes: Record<string, Record<string, string>>; // connId → db → 大小
+  status: Record<string, string>; // connId → connecting/open/closed/error/degraded
+  statusMsg: Record<string, string>;
 }
 
 export const connStore = $state<ConnStoreState>({
@@ -24,6 +27,9 @@ export const connStore = $state<ConnStoreState>({
   openDbs: {},
   activeDbs: {},
   connecting: {},
+  dbSizes: {},
+  status: {},
+  statusMsg: {},
 });
 
 // refreshConns 从后端刷新连接列表。
@@ -32,7 +38,6 @@ export async function refreshConns(): Promise<void> {
     connStore.conns = await api.listConns();
     connStore.groups = await api.groups();
   } catch (e) {
-    console.log('[DBG refreshConns] THREW:', String(e).slice(0, 200));
     toastError(e);
   }
 }
@@ -54,15 +59,21 @@ export function connColor(c: ConnView): string {
 }
 
 // connectConn 连接并展示数据库列表（F-C06）。
-export async function connectConn(id: string): Promise<DatabaseInfo[]> {
+// password 非空时使用本次输入密码（未保存密码场景，F-C02）；失败向上抛出。
+export async function connectConn(id: string, password?: string): Promise<DatabaseInfo[]> {
   connStore.connecting[id] = true;
+  connStore.status[id] = 'connecting';
   try {
-    const dbs = await api.connect(id);
+    const dbs = password ? await api.connectWithPassword(id, password) : await api.connect(id);
     connStore.openDbs[id] = dbs.map((d) => d.name);
+    connStore.dbSizes[id] = Object.fromEntries(dbs.map((d) => [d.name, d.size ?? '']));
+    connStore.status[id] = 'open';
+    connStore.statusMsg[id] = '';
     return dbs;
   } catch (e) {
-    toast('error', errText(e), 6000);
-    return [];
+    connStore.status[id] = 'error';
+    connStore.statusMsg[id] = errText(e);
+    throw e;
   } finally {
     connStore.connecting[id] = false;
   }
@@ -73,6 +84,7 @@ export async function openDatabase(connId: string, database: string): Promise<bo
   try {
     await api.openDatabase(connId, database);
     connStore.activeDbs[connId] = database;
+    connStore.status[connId] = 'open';
     return true;
   } catch (e) {
     toastError(e);
@@ -85,6 +97,9 @@ export async function disconnectConn(id: string): Promise<void> {
   try {
     await api.disconnect(id);
     delete connStore.openDbs[id];
+    delete connStore.dbSizes[id];
+    connStore.status[id] = 'closed';
+    connStore.statusMsg[id] = '';
   } catch (e) {
     toastError(e);
   }
@@ -104,8 +119,30 @@ export function isDbOpen(connId: string, database: string): boolean {
 // 监听连接状态事件。
 export function watchConnStatus(): void {
   window.addEventListener('pgpilot:connstatus', ((ev: CustomEvent) => {
-    const d = ev.detail as { connId: string; database: string; status: string };
-    if (d.status === 'open') markDbOpen(d.connId, d.database, true);
-    if (d.status === 'closed' || d.status === 'error') markDbOpen(d.connId, d.database, false);
+    const d = ev.detail as { connId: string; database: string; status: string; message?: string };
+    if (d.status === 'open') {
+      markDbOpen(d.connId, d.database, true);
+      connStore.status[d.connId] = 'open';
+      connStore.statusMsg[d.connId] = '';
+    }
+    if (d.status === 'closed') {
+      markDbOpen(d.connId, d.database, false);
+      connStore.status[d.connId] = 'closed';
+    }
+    if (d.status === 'error') {
+      markDbOpen(d.connId, d.database, false);
+      connStore.status[d.connId] = 'error';
+      connStore.statusMsg[d.connId] = d.message ?? '';
+    }
   }) as EventListener);
+  window.addEventListener('pgpilot:connissue', ((ev: CustomEvent) => {
+    const d = ev.detail as { connId: string; status: string; message?: string };
+    connStore.status[d.connId] = 'degraded';
+    connStore.statusMsg[d.connId] = d.message ?? '';
+  }) as EventListener);
+}
+
+// statusOf 返回连接状态（无事件时按是否已打开推断）。
+export function statusOf(id: string): string {
+  return connStore.status[id] ?? (connStore.openDbs[id]?.length ? 'open' : 'closed');
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pgpilot/pgpilot/internal/driver"
@@ -13,10 +14,20 @@ import (
 // TreeService 对象浏览器服务（M-TREE 后端）。
 type TreeService struct {
 	a *App
+
+	mu         sync.Mutex
+	completion map[string]completionCacheEntry
+}
+
+type completionCacheEntry struct {
+	meta *CompletionMeta
+	at   time.Time
 }
 
 // NewTreeService 创建服务。
-func NewTreeService(a *App) *TreeService { return &TreeService{a: a} }
+func NewTreeService(a *App) *TreeService {
+	return &TreeService{a: a, completion: map[string]completionCacheEntry{}}
+}
 
 func (s *TreeService) meta(id, database string) (driver.MetadataReader, error) {
 	mc, ok := s.a.SessMgr.GetConnection(session.ConnKey{ConnID: id, Database: database})
@@ -286,6 +297,96 @@ func (s *TreeService) CreateSchema(connId string, in NewSchemaInput) error {
 		return err // PG 原始错误透传
 	}
 	return nil
+}
+
+// CompletionColumn 补全用列定义。
+type CompletionColumn struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// CompletionTable 补全用表。
+type CompletionTable struct {
+	Schema  string             `json:"schema"`
+	Name    string             `json:"name"`
+	Type    string             `json:"type"`
+	Columns []CompletionColumn `json:"columns"`
+}
+
+// CompletionMeta 编辑器补全元数据（一次查询返回，缓存 5 分钟）。
+type CompletionMeta struct {
+	Tables    []CompletionTable `json:"tables"`
+	Truncated bool              `json:"truncated"`
+}
+
+const completionCacheTTL = 5 * time.Minute
+const completionRowLimit = 50000
+
+// CompletionMeta 返回补全元数据：schema/表/列一次取回，避免逐表 IPC。
+func (s *TreeService) CompletionMeta(connId, database string) (*CompletionMeta, error) {
+	key := connId + "/" + database
+	s.mu.Lock()
+	if e, ok := s.completion[key]; ok && time.Since(e.at) < completionCacheTTL {
+		s.mu.Unlock()
+		return e.meta, nil
+	}
+	s.mu.Unlock()
+
+	mc, ok := s.a.SessMgr.GetConnection(session.ConnKey{ConnID: connId, Database: database})
+	if !ok {
+		return nil, fmt.Errorf("连接未打开")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res, err := mc.Conn.Query(ctx, `
+		SELECT n.nspname, c.relname,
+		       CASE c.relkind WHEN 'r' THEN 'table' WHEN 'v' THEN 'view'
+		            WHEN 'm' THEN 'materialized_view' WHEN 'p' THEN 'partitioned_table'
+		            WHEN 'f' THEN 'foreign_table' ELSE 'table' END AS ty,
+		       a.attname, format_type(a.atttypid, a.atttypmod)
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		JOIN pg_attribute a ON a.attrelid = c.oid
+		WHERE c.relkind IN ('r','v','m','p','f')
+		  AND a.attnum > 0 AND NOT a.attisdropped
+		  AND ($1 = true OR (n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'))
+		ORDER BY n.nspname, c.relname, a.attnum
+		LIMIT 50001`, []any{s.a.GetSettings().ShowSystemSchemas}, completionRowLimit+1)
+	if err != nil {
+		return nil, err
+	}
+	meta := &CompletionMeta{}
+	curIdx := -1
+	for _, r := range res.Rows {
+		if len(r) < 5 || r[0] == nil || r[1] == nil || r[2] == nil || r[3] == nil {
+			continue
+		}
+		schema, table, typ, col := *r[0], *r[1], *r[2], *r[3]
+		if curIdx < 0 || meta.Tables[curIdx].Schema != schema || meta.Tables[curIdx].Name != table {
+			meta.Tables = append(meta.Tables, CompletionTable{Schema: schema, Name: table, Type: typ})
+			curIdx = len(meta.Tables) - 1
+		}
+		colType := ""
+		if r[4] != nil {
+			colType = *r[4]
+		}
+		meta.Tables[curIdx].Columns = append(meta.Tables[curIdx].Columns, CompletionColumn{Name: col, Type: colType})
+	}
+	if res.Truncated || len(res.Rows) > completionRowLimit {
+		meta.Truncated = true
+	}
+
+	s.mu.Lock()
+	s.completion[key] = completionCacheEntry{meta: meta, at: time.Now()}
+	s.mu.Unlock()
+	return meta, nil
+}
+
+// RefreshCompletion 使补全缓存失效（DDL 执行后调用）。
+func (s *TreeService) RefreshCompletion(connId, database string) {
+	s.mu.Lock()
+	delete(s.completion, connId+"/"+database)
+	s.mu.Unlock()
 }
 
 // SearchObjects 全局对象搜索（F-A03）：服务器端 ILIKE 匹配表/视图/函数。

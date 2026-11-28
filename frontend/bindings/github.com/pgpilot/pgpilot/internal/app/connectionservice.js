@@ -9,11 +9,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
-
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as connmgr$0 from "../connmgr/models.js";
+import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -33,12 +29,21 @@ export function CloseDatabase(id, database) {
  * Connect 连接配置指向的实例（使用配置中的默认库；失败时回退 postgres 库），
  * 返回数据库列表（F-C06）。
  * @param {string} id
- * @returns {$CancellablePromise<$models.DatabaseInfo[]>}
+ * @returns {$CancellablePromise<$models.DatabaseInfo[] | null>}
  */
 export function Connect(id) {
-    return $Call.ByID(926066570, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
-    }));
+    return $Call.ByID(926066570, id);
+}
+
+/**
+ * ConnectWithPassword 使用本次输入的密码连接（不要求保存密码，F-C02）。
+ * 密码仅保存在本会话内存中，供后续打开数据库复用。
+ * @param {string} id
+ * @param {string} password
+ * @returns {$CancellablePromise<$models.DatabaseInfo[] | null>}
+ */
+export function ConnectWithPassword(id, password) {
+    return $Call.ByID(419442443, id, password);
 }
 
 /**
@@ -85,9 +90,7 @@ export function Disconnect(id) {
  * @returns {$CancellablePromise<$models.ConnView>}
  */
 export function Duplicate(id, newName) {
-    return $Call.ByID(1720210165, id, newName).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
-    }));
+    return $Call.ByID(1720210165, id, newName);
 }
 
 /**
@@ -96,19 +99,15 @@ export function Duplicate(id, newName) {
  * @returns {$CancellablePromise<$models.ConnView>}
  */
 export function Get(id) {
-    return $Call.ByID(2073499600, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
-    }));
+    return $Call.ByID(2073499600, id);
 }
 
 /**
  * Groups 返回全部分组名。
- * @returns {$CancellablePromise<string[]>}
+ * @returns {$CancellablePromise<string[] | null>}
  */
 export function Groups() {
-    return $Call.ByID(574674428).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
-    }));
+    return $Call.ByID(574674428);
 }
 
 /**
@@ -131,12 +130,10 @@ export function IsOpen(id) {
 
 /**
  * List 返回全部连接配置。
- * @returns {$CancellablePromise<$models.ConnView[]>}
+ * @returns {$CancellablePromise<$models.ConnView[] | null>}
  */
 export function List() {
-    return $Call.ByID(3881942460).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
-    }));
+    return $Call.ByID(3881942460);
 }
 
 /**
@@ -171,7 +168,7 @@ export function RenameGroup($from, to) {
 
 /**
  * Reorder 重排连接顺序。
- * @param {string[]} ids
+ * @param {string[] | null} ids
  * @returns {$CancellablePromise<void>}
  */
 export function Reorder(ids) {
@@ -184,9 +181,17 @@ export function Reorder(ids) {
  * @returns {$CancellablePromise<$models.ConnView>}
  */
 export function Save($in) {
-    return $Call.ByID(2424663793, $in).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
-    }));
+    return $Call.ByID(2424663793, $in);
+}
+
+/**
+ * SavePassword 将密码写入凭据管理器并标记该连接为“保存密码”。
+ * @param {string} id
+ * @param {string} password
+ * @returns {$CancellablePromise<void>}
+ */
+export function SavePassword(id, password) {
+    return $Call.ByID(3545783852, id, password);
 }
 
 /**
@@ -195,15 +200,5 @@ export function Save($in) {
  * @returns {$CancellablePromise<$models.TestResult>}
  */
 export function Test($in) {
-    return $Call.ByID(23476560, $in).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
-    }));
+    return $Call.ByID(23476560, $in);
 }
-
-// Private type creation functions
-const $$createType0 = $models.DatabaseInfo.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = connmgr$0.ConnConfig.createFrom;
-const $$createType3 = $Create.Array($Create.Any);
-const $$createType4 = $Create.Array($$createType2);
-const $$createType5 = $models.TestResult.createFrom;

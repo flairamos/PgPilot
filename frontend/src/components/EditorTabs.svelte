@@ -15,24 +15,41 @@
 
   let editorRefs = new Map<string, EditorApi>();
   let showHistory = $state(false);
+  let resultsRef: { runExplain(sql: string, analyze: boolean): Promise<void> } | undefined = $state();
+  let explainAnalyze = $state(true);
 
   interface EditorApi {
     getValue(): string;
     setValue(v: string): void;
     getSelectionText(): string;
+    getCursorOffset(): number;
     focus(): void;
     gotoLine(line: number): void;
     insertText(text: string): void;
   }
 
-  // 执行 SQL（F-E04/E05/E07/E11）。
-  async function runSql(tab: EditorTab, selectionOnly: boolean) {
+  type RunScope = 'selection' | 'current' | 'all';
+
+  // 默认执行范围：有选区 → 选区；否则按设置（当前语句/整个脚本）。
+  function defaultRunScope(tab: EditorTab): RunScope {
+    const sel = editorRefs.get(tab.id)?.getSelectionText() ?? '';
+    if (sel.trim()) return 'selection';
+    return appState.settings.execScope === 'all' ? 'all' : 'current';
+  }
+
+  // 执行 SQL（F-E04/E05/E07/E11）：支持选区 / 当前语句 / 整个脚本。
+  async function runSql(tab: EditorTab, scope: RunScope) {
     const editorApi = editorRefs.get(tab.id);
     const raw = editorApi?.getValue() ?? tab.content;
     let sql = raw;
-    if (selectionOnly) {
+    if (scope === 'selection') {
       const sel = editorApi?.getSelectionText() ?? '';
       if (sel.trim()) sql = sel;
+      else scope = 'current';
+    }
+    if (scope === 'current') {
+      const cur = await api.statementAt(raw, editorApi?.getCursorOffset() ?? 0);
+      if (cur.trim()) sql = cur;
     }
     if (!sql.trim()) return;
     if (tab.executing) return; // 防重复执行
@@ -68,7 +85,14 @@
         maxRows: appState.settings.maxRows,
         timeoutOverrideSecs: tab.timeoutOverride,
       });
-      finishExecution(tab.id, summary.statements ?? []);
+      const stmts = summary.statements ?? [];
+      finishExecution(tab.id, stmts);
+      // DDL 后失效补全缓存并通知对象树刷新。
+      if (tab.session && stmts.some((s) => s.type === 'DDL')) {
+        const { connId, database } = tab.session;
+        api.refreshCompletion(connId, database).catch(() => {});
+        window.dispatchEvent(new CustomEvent('pgpilot:schema-changed', { detail: { connId, database } }));
+      }
     } catch (e) {
       toast('error', errText(e), 8000);
       finishExecution(tab.id);
@@ -95,6 +119,30 @@
       toast('info', i.editor.canceling);
     } catch (e) {
       toast('error', errText(e));
+    }
+  }
+
+  // 执行计划（F-R06）：选区优先，否则光标所在语句。
+  async function doExplain(tab: EditorTab) {
+    if (!tab.sessionId) {
+      const { ensureSession } = await import('../stores/tabs.svelte');
+      if (!(await ensureSession(tab))) return;
+    }
+    const editorApi = editorRefs.get(tab.id);
+    const raw = editorApi?.getValue() ?? tab.content;
+    const selected = editorApi?.getSelectionText() ?? '';
+    let sql = selected;
+    if (!sql.trim()) {
+      sql = await api.statementAt(raw, editorApi?.getCursorOffset() ?? 0);
+    }
+    if (!sql.trim()) return;
+    if (explainAnalyze && /^\s*(INSERT|UPDATE|DELETE|MERGE|TRUNCATE|DROP|ALTER|CREATE|GRANT|REVOKE)\b/i.test(sql)) {
+      if (!window.confirm(i.explain.confirmDml + '\n\n' + sql.slice(0, 200))) return;
+    }
+    try {
+      await resultsRef?.runExplain(sql, explainAnalyze);
+    } catch (e) {
+      toast('error', errText(e), 8000);
     }
   }
 
@@ -161,11 +209,19 @@
   $effect(() => {
     const onRun = () => {
       const tab = activeTab();
-      if (tab?.kind === 'sql') void runSql(tab, false);
+      if (tab?.kind === 'sql') void runSql(tab, defaultRunScope(tab));
+    };
+    const onRunAll = () => {
+      const tab = activeTab();
+      if (tab?.kind === 'sql') void runSql(tab, 'all');
     };
     const onFormat = () => {
       const tab = activeTab();
       if (tab?.kind === 'sql') void doFormat(tab);
+    };
+    const onExplain = () => {
+      const tab = activeTab();
+      if (tab?.kind === 'sql') void doExplain(tab);
     };
     const onCancel = () => {
       const tab = activeTab();
@@ -174,12 +230,16 @@
     const onHistory = () => (showHistory = true);
 
     window.addEventListener('pgpilot:run', onRun);
+    window.addEventListener('pgpilot:run-all', onRunAll);
     window.addEventListener('pgpilot:format', onFormat);
+    window.addEventListener('pgpilot:explain', onExplain);
     window.addEventListener('pgpilot:cancel', onCancel);
     window.addEventListener('pgpilot:open-history', onHistory);
     return () => {
       window.removeEventListener('pgpilot:run', onRun);
+      window.removeEventListener('pgpilot:run-all', onRunAll);
       window.removeEventListener('pgpilot:format', onFormat);
+      window.removeEventListener('pgpilot:explain', onExplain);
       window.removeEventListener('pgpilot:cancel', onCancel);
       window.removeEventListener('pgpilot:open-history', onHistory);
     };
@@ -234,8 +294,14 @@
           <button class="danger small" onclick={() => void cancelExec(active)}>⏹ {i.editor.cancel}</button>
           <span class="text-warn">{i.editor.executing}</span>
         {:else}
-          <button class="primary small" onclick={() => void runSql(active, false)}>▶ {i.editor.run}</button>
+          <button class="primary small" onclick={() => void runSql(active, defaultRunScope(active))}>▶ {i.editor.run}</button>
+          <button class="small" onclick={() => void runSql(active, 'all')} title="Ctrl+Shift+Enter">{i.editor.runAll}</button>
         {/if}
+        <span class="sep" />
+        <button class="small" onclick={() => void doExplain(active)} title="Ctrl+E">{i.editor.explain}</button>
+        <label class="text-soft" style="font-size:11px;display:flex;align-items:center;gap:3px" title="EXPLAIN ANALYZE 会真实执行语句">
+          <input type="checkbox" bind:checked={explainAnalyze} /> {i.editor.explainAnalyze}
+        </label>
         <span class="sep" />
         <button class="small" onclick={() => void doFormat(active)}>{i.editor.format}</button>
         <button class="small" onclick={() => (showHistory = true)}>{i.editor.history}</button>
@@ -280,7 +346,7 @@
           {#key active.id}
             <SqlEditor
               tab={active}
-              onRun={(selOnly) => void runSql(active, selOnly)}
+              onRun={(selOnly) => void runSql(active, selOnly ? 'selection' : appState.settings.execScope === 'all' ? 'all' : 'current')}
               onFormat={() => void doFormat(active)}
             />
           {/key}
@@ -308,6 +374,7 @@
         />
         <div class="results-bottom">
           <ResultsPanel
+            bind:this={resultsRef}
             groups={active.resultGroups}
             activeGroup={active.activeGroup}
             onSelectGroup={(idx) => (active.activeGroup = idx)}
