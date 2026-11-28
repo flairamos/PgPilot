@@ -115,7 +115,9 @@ func (s *ConnectionService) Save(in ConnInput) (ConnView, error) {
 }
 
 // Delete 删除连接。clearSecret 为 true 时同步清除保存的凭据。
+// 删除前先断开该连接下的全部数据库，避免残留会话。
 func (s *ConnectionService) Delete(id string, clearSecret bool) error {
+	_ = s.Disconnect(id)
 	return s.a.ConnMgr.Delete(id, clearSecret)
 }
 

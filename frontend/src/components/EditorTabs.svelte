@@ -87,6 +87,10 @@
         timeoutOverrideSecs: tab.timeoutOverride,
       });
       const stmts = summary.statements ?? [];
+      if (tab.session) {
+        if (typeof summary.inTx === 'boolean') tab.session.inTx = summary.inTx;
+        if (typeof summary.autoCommit === 'boolean') tab.session.autoCommit = summary.autoCommit;
+      }
       finishExecution(tab.id, stmts);
       // DDL 后失效补全缓存并通知对象树刷新。
       if (tab.session && stmts.some((s) => s.type === 'DDL')) {

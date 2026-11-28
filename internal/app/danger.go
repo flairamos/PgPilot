@@ -156,16 +156,6 @@ func isSpaceByte3(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
 }
 
-// splitStatementsTop 切分语句（复用语句切分器）。
-func splitStatementsTop(sql string) []sqlsplit.Statement {
-	return sqlsplit.SplitStatements(sql)
-}
-
-// firstKeywordTop 语句首个关键字。
-func firstKeywordTop(stmt string) string {
-	return sqlsplit.FirstKeyword(stmt)
-}
-
 // upperAfter 返回关键字 keyword 之后的内容（大写，词法粗取）。
 func upperAfter(stmt, keyword string) string {
 	up := strings.ToUpper(stmt)

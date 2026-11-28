@@ -21,6 +21,14 @@
   let transferPreset = $state<TransferPreset | null>(null);
   let leftCollapsed = $state(false);
 
+  // 关闭窗口前检查未提交的网格变更/手动事务/未保存 SQL。
+  async function closeWindow() {
+    const { tabStore } = await import('./stores/tabs.svelte');
+    const unsaved = tabStore.tabs.some((tab) => tab.gridDirty || tab.session?.inTx || (tab.kind === 'sql' && tab.dirty));
+    if (unsaved && !window.confirm(i.editor.confirmClose)) return;
+    await Window.Close();
+  }
+
   // 新建查询按钮（无上下文时提示）。
   async function newTabAnywhere() {
     const { tabStore } = await import('./stores/tabs.svelte');
@@ -84,7 +92,7 @@
       <button class="win-btn" title="最大化 / 还原" onclick={() => void Window.ToggleMaximise()}>
         <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" stroke="currentColor" stroke-width="1.2" fill="none" /></svg>
       </button>
-      <button class="win-btn close" title="关闭" onclick={() => void Window.Close()}>
+      <button class="win-btn close" title="关闭" onclick={() => void closeWindow()}>
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2" fill="none" /></svg>
       </button>
     </div>

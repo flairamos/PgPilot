@@ -59,6 +59,7 @@
     } finally {
       loading = false;
     }
+    if (tab === 'ddl' && !ddl) void loadDDL();
   }
 
   async function loadDDL() {

@@ -29,8 +29,12 @@
 
   async function clear() {
     if (!window.confirm('确定清空全部执行历史吗？')) return;
-    await api.clearHistory();
-    await load();
+    try {
+      await api.clearHistory();
+      await load();
+    } catch (e) {
+      toast('error', errText(e));
+    }
   }
 
   function fmtTime(ts: number): string {

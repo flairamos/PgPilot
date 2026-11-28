@@ -104,6 +104,15 @@ const run = async () => {
     }
     ok('结果 CSV 导出入口', (await page.locator('.result-meta button', { hasText: 'CSV' }).count()) >= 1);
 
+    // 重复列别名不应导致 keyed each 崩溃。
+    await editor.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('SELECT 1 AS a, 2 AS a');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(1000);
+    ok('重复列别名结果渲染', (await page.locator('.result-table thead th').count()) >= 3);
+
     // 选区多语句执行（F-E04）
     await editor.click();
     await page.keyboard.press('Control+A');
@@ -156,6 +165,19 @@ const run = async () => {
     await page.waitForTimeout(1800);
     const footAfter = await page.locator('.vfoot').last().innerText().catch(() => '');
     ok('大结果下滑加载下一页', /已加载\s*[4-9]\d\d/.test(footAfter), footAfter);
+
+    // 连续下滑越过内存窗口，再回到顶部，验证丢弃/回补分页不会报错或卡死。
+    for (let i = 0; i < 4; i++) {
+      await page.locator('.vtable-scroll').last().evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await page.waitForTimeout(900);
+    }
+    const deepFoot = await page.locator('.vfoot').last().innerText().catch(() => '');
+    ok('大结果深度分页', /已加载\s*\d{4,}/.test(deepFoot), deepFoot);
+    await page.locator('.vtable-scroll').last().evaluate((el) => { el.scrollTop = 0; });
+    await page.waitForTimeout(1200);
+    const topFoot = await page.locator('.vfoot').last().innerText().catch(() => '');
+    const topErr = await page.locator('.vtable-wrap .text-danger').count();
+    ok('大结果向上回补分页', /已加载/.test(topFoot) && topErr === 0, topFoot);
   }
 
   // 9. 危险 SQL 防呆（headless 下 window.confirm 自动返回 false → 被拦截）
@@ -255,6 +277,8 @@ const run = async () => {
   const gridOpen = (await page.locator('.grid-table').count()) >= 1;
   ok('对象搜索打开数据网格', gridOpen);
   if (gridOpen) {
+    const statusText = await page.locator('.statusbar').innerText();
+    ok('网格标签状态栏显示连接', statusText.includes(CONN_NAME), statusText);
     const qf = page.locator('.quick-filter');
     await qf.fill('1');
     await page.waitForTimeout(350);
@@ -283,6 +307,29 @@ const run = async () => {
     const revert = page.locator('.grid-panel button', { hasText: '撤销变更' });
     if ((await revert.count()) > 0) await revert.click();
     await page.waitForTimeout(800);
+
+    // 网格编辑 → 暂存 → 提交。
+    const firstRow = page.locator('.grid-table tbody tr').first();
+    const nameCell = firstRow.locator('td.cell').nth(1);
+    if ((await nameCell.count()) > 0) {
+      await nameCell.dblclick();
+      await page.waitForTimeout(150);
+      const cellInput = nameCell.locator('input');
+      const focused = await cellInput.evaluate((el) => document.activeElement === el).catch(() => false);
+      ok('网格编辑自动聚焦', focused);
+      await cellInput.fill('edited_name');
+      await cellInput.press('Enter');
+      await page.waitForTimeout(300);
+      const pendingText = await page.locator('.grid-panel').innerText();
+      ok('网格编辑暂存', pendingText.includes('未提交变更'), pendingText.slice(0, 160));
+      const submit = page.locator('.grid-panel button', { hasText: '提交变更' });
+      if ((await submit.count()) > 0) {
+        await submit.first().click();
+        await page.waitForTimeout(1500);
+        const value = await page.locator('.grid-table tbody tr').first().locator('td.cell').nth(1).innerText();
+        ok('网格编辑提交', value.includes('edited_name'), value);
+      }
+    }
 
     // M9：数据网格入口 → 表设计器 → 新增列 → 预览 → 应用。
     const structureBtn = page.locator('.grid-panel button', { hasText: '表结构' });
@@ -354,6 +401,20 @@ const run = async () => {
             const filteredFoot = await page.locator('.table-data-view .vfoot').innerText().catch(() => '');
             ok('表数据页 WHERE 过滤', /已加载\s*3/.test(filteredFoot), filteredFoot);
           }
+          const infoTab = page.locator('.mini-tabs button', { hasText: '信息' });
+          if ((await infoTab.count()) > 0) {
+            await infoTab.first().click();
+            await page.waitForTimeout(500);
+            const infoText = await page.locator('.info-body').innerText().catch(() => '');
+            ok('对象信息页', infoText.includes('属主') && infoText.includes('总大小'), infoText.slice(0, 180));
+          }
+          const ddlTab = page.locator('.mini-tabs button', { hasText: 'DDL' });
+          if ((await ddlTab.count()) > 0) {
+            await ddlTab.first().click();
+            await page.waitForTimeout(1200);
+            const ddlText = await page.locator('.ddl-pre').innerText().catch(() => '');
+            ok('对象 DDL 页', ddlText.includes('CREATE TABLE'), ddlText.slice(0, 160));
+          }
         }
 
         // 展开对象树，测试“新建表”和“数据库属性”。
@@ -396,6 +457,76 @@ const run = async () => {
             const dbText = await page.locator('.dialog').last().innerText().catch(() => '');
             ok('数据库属性内容', dbText.includes('postgres') && dbText.includes('编码'), dbText.slice(0, 220));
             await page.locator('.dialog').last().locator('.dialog-foot button').first().click();
+          }
+
+          // 表操作：重命名 / 清空 / 删除（位于所有其他表测试之后）。
+          // 建表事件可能刷新并折叠了数据库/ Schema 节点，先重新展开。
+          const dbForOps = page.locator('.tree-panel .tree-node', { hasText: 'postgres' }).first();
+          if ((await dbForOps.count()) > 0 && (await dbForOps.locator('.twist').innerText()) === '▸') {
+            await dbForOps.click();
+            await page.waitForTimeout(600);
+          }
+          const pubForOps = page.locator('.tree-panel .tree-node', { hasText: 'public' }).first();
+          if ((await pubForOps.count()) > 0 && (await pubForOps.locator('.twist').innerText()) === '▸') {
+            await pubForOps.click();
+            await page.waitForTimeout(600);
+          }
+          const tablesGroup = page.locator('.tree-panel .tree-node', { hasText: '表 ' }).first();
+          if ((await tablesGroup.count()) > 0 && (await tablesGroup.locator('.twist').innerText()) === '▸') {
+            await tablesGroup.click();
+            await page.waitForTimeout(700);
+          }
+          const tableNode = page.locator('.tree-panel .tree-node', { hasText: uiTable }).first();
+          ok('对象树表节点存在', (await tableNode.count()) > 0);
+          if ((await tableNode.count()) > 0) {
+            await tableNode.click({ button: 'right' });
+            await page.waitForTimeout(300);
+            ok('表操作菜单入口',
+              (await page.locator('.ctx-item', { hasText: '重命名表' }).count()) > 0
+              && (await page.locator('.ctx-item', { hasText: '清空表' }).count()) > 0
+              && (await page.locator('.ctx-item', { hasText: '删除表' }).count()) > 0);
+            const renamed = `${uiTable}_renamed`;
+            await page.locator('.ctx-item', { hasText: '重命名表' }).first().click();
+            await page.waitForTimeout(300);
+            const renameDlg = page.locator('.dialog').last();
+            await renameDlg.locator('input').first().fill(renamed);
+            await renameDlg.locator('.dialog-foot button', { hasText: '确定' }).click();
+            await page.waitForTimeout(2200);
+            const renameToast = await page.locator('.toast').last().innerText().catch(() => '');
+            ok('表重命名', renameToast.includes(renamed), renameToast);
+
+            // 重命名事件会刷新树并折叠节点；重新展开后再执行清空/删除。
+            const reopen = async (text) => {
+              const n = page.locator('.tree-panel .tree-node', { hasText: text }).first();
+              if ((await n.count()) > 0 && (await n.locator('.twist').innerText()) === '▸') {
+                await n.click();
+                await page.waitForTimeout(1200);
+              }
+            };
+            await reopen('postgres');
+            await reopen('public');
+            await reopen('表 ');
+            const renamedNode = page.locator('.tree-panel .tree-node', { hasText: renamed }).first();
+            if ((await renamedNode.count()) > 0) {
+              page.once('dialog', async (d) => await d.accept());
+              await renamedNode.click({ button: 'right' });
+              await page.waitForTimeout(300);
+              await page.locator('.ctx-item', { hasText: '清空表' }).first().click();
+              await page.waitForTimeout(1200);
+              const truncateToast = await page.locator('.toast').last().innerText().catch(() => '');
+              ok('表清空', truncateToast.includes('已清空') || truncateToast.includes('清空'), truncateToast);
+
+              await reopen('postgres');
+              await reopen('public');
+              await reopen('表 ');
+              page.once('dialog', async (d) => await d.accept());
+              await page.locator('.tree-panel .tree-node', { hasText: renamed }).first().click({ button: 'right' });
+              await page.waitForTimeout(300);
+              await page.locator('.ctx-item', { hasText: '删除表' }).first().click();
+              await page.waitForTimeout(1200);
+              const dropToast = await page.locator('.toast').last().innerText().catch(() => '');
+              ok('表删除', dropToast.includes('已删除') || dropToast.includes('删除'), dropToast);
+            }
           }
         }
       }

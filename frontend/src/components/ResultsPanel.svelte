@@ -63,7 +63,7 @@
   }
 
   function selectColumn(gi: number, col: number, st: StatementResult) {
-    sel = { gi, r0: 0, r1: Math.max(0, st.rowCount - 1), c0: col, c1: col };
+    sel = { gi, r0: 0, r1: Math.max(0, (st.rows ?? []).length - 1), c0: col, c1: col };
     selAnchor = { gi, row: 0, col };
   }
 
@@ -259,7 +259,6 @@
 
   // ---- 大结果客户端分页：确定性渲染，无测量依赖 ----
   const PAGE_SIZE = 500;
-  let rPage = $state(0); // 当前页（每组独立）
   let rPages = $state<Record<number, number>>({});
 
   function pageCount(rowCount: number): number {
@@ -334,7 +333,7 @@
               class="ghost small"
               title="复制全部结果（含表头）"
               onclick={() => {
-                sel = { gi, r0: 0, r1: st.rowCount - 1, c0: 0, c1: (st.columns ?? []).length - 1 };
+                sel = { gi, r0: 0, r1: Math.max(0, (st.rows ?? []).length - 1), c0: 0, c1: (st.columns ?? []).length - 1 };
                 void copySelectionTSV(st, gi, true);
               }}>复制</button>
           {/if}
@@ -390,7 +389,7 @@
               <thead>
                 <tr>
                   <th class="rownum">#</th>
-                  {#each st.columns ?? [] as c, ci (c.name)}
+                  {#each st.columns ?? [] as c, ci}
                     <th class="selectable" onclick={() => selectColumn(gi, ci, st)}>
                       {c.name}
                       <span class="col-type">{c.dataType}</span>

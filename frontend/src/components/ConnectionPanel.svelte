@@ -71,9 +71,11 @@
     };
   }
 
-  function quickQuery(c: ConnView) {
+  async function quickQuery(c: ConnView) {
     const db = connStore.activeDbs[c.id] || c.database;
-    void createSqlTab(c.id, db);
+    if (await openDatabase(c.id, db)) {
+      await createSqlTab(c.id, db);
+    }
   }
 
   async function testConn(c: ConnView) {
@@ -177,6 +179,10 @@
   async function confirmDelete() {
     if (!deleteTarget) return;
     try {
+      // 删除前断开所有已打开的库，避免后端残留连接/会话。
+      if (connStore.openDbs[deleteTarget.id]) {
+        await disconnectConn(deleteTarget.id).catch(() => undefined);
+      }
       await api.deleteConn(deleteTarget.id, clearSecretOnDelete);
       await refresh();
     } catch (e) {

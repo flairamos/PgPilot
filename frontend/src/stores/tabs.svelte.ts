@@ -209,8 +209,11 @@ export function appendResultGroup(id: string, group: StatementResult[]): void {
   if (!tab) return;
   tab.resultGroups.push(group);
   tab.activeGroup = tab.resultGroups.length - 1;
-  // 最多保留 10 组结果。
-  if (tab.resultGroups.length > 10) tab.resultGroups.shift();
+  // 最多保留 10 组结果；移除最早一组后重新指向新的最后一组。
+  if (tab.resultGroups.length > 10) {
+    tab.resultGroups.shift();
+    tab.activeGroup = tab.resultGroups.length - 1;
+  }
 }
 
 // handleStatementEvent 事件到达的语句结果挂到对应标签页。
@@ -234,7 +237,10 @@ export function finishExecution(id: string, statements?: StatementResult[]): voi
     tab.activeGroup = tab.resultGroups.length - 1;
   }
   tab.pendingGroup = [];
-  if (tab.resultGroups.length > 10) tab.resultGroups.shift();
+  if (tab.resultGroups.length > 10) {
+    tab.resultGroups.shift();
+    tab.activeGroup = tab.resultGroups.length - 1;
+  }
   tab.executing = false;
 }
 
@@ -332,6 +338,11 @@ export function initShortcuts(): void {
     }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    const tag = target?.tagName;
+    const inFormField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!target?.isContentEditable;
+    // Monaco 的隐藏 textarea 也属于表单元素，但编辑器内的快捷键必须继续工作。
+    if (inFormField && !target?.closest('.monaco-editor')) return;
     const key = e.key.toLowerCase();
     if (key === 't') {
       e.preventDefault();

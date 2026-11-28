@@ -183,8 +183,9 @@ def main():
     # 事务
     sinfo = call("sessionservice", "SetAutoCommit", mid("sessionservice", "SetAutoCommit"), [sid, False])
     check("切手动事务", sinfo.get("autoCommit") is False, str(sinfo))
-    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
-         [{"sessionId": sid, "sql": "INSERT INTO e2e_users VALUES (99,'tx','tx@x',NULL)", "maxRows": 10}])
+    tx_exec = call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+                   [{"sessionId": sid, "sql": "INSERT INTO e2e_users VALUES (99,'tx','tx@x',NULL)", "maxRows": 10}])
+    check("ExecSQL 返回事务状态", tx_exec.get("inTx") is True and tx_exec.get("autoCommit") is False, str(tx_exec)[:160])
     sinfo = call("sessionservice", "GetSession", mid("sessionservice", "GetSession"), [sid])
     check("InTx 标记", sinfo.get("inTx") is True, str(sinfo))
     blocked = call("sessionservice", "SetAutoCommit", mid("sessionservice", "SetAutoCommit"), [sid, True])
@@ -204,8 +205,8 @@ def main():
     upd = call("sessionservice", "UpdateRows", mid("sessionservice", "UpdateRows"),
                [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_users",
                  "updates": [{"key": {"values": {"id": "1"}}, "column": "name", "value": "alice-e2e"}],
-                 "deletes": [], "inserts": [{"values": {"id": "3", "name": "carol", "email": None, "note": None}}]}])
-    check("UpdateRows", upd.get("updated") == 1 and upd.get("inserted") == 1, str(upd))
+                 "deletes": [{"values": {"id": "2"}}], "inserts": [{"values": {"id": "3", "name": "carol", "email": None, "note": None}}]}])
+    check("UpdateRows", upd.get("updated") == 1 and upd.get("inserted") == 1 and upd.get("deleted") == 1, str(upd))
 
     # 分页总数：首页 count，翻页不 count 且复用前端缓存
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
@@ -216,19 +217,23 @@ def main():
                  [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_pages",
                    "offset": 0, "limit": 1000, "count": True}])
     check("分页首页统计总数", page0.get("total") == 2500 and page0.get("totalCounted") is True, str(page0)[:150])
+    check("无排序时默认主键稳定分页", page0["rows"][0][0] == "1", str(page0["rows"][:1]))
     page1 = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
                  [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_pages",
                    "offset": 1000, "limit": 1000, "count": False}])
-    check("翻页不重复统计", page1.get("totalCounted") is False and len(page1.get("rows", [])) == 1000,
-          str(page1)[:150])
+    check("翻页不重复统计", page1.get("totalCounted") is False and len(page1.get("rows", [])) == 1000
+          and page1["rows"][0][0] == "1001", str(page1)[:150])
 
     # 无主键只读
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
-         [{"sessionId": sid, "sql": "CREATE TABLE e2e_nopk(a int); INSERT INTO e2e_nopk VALUES (1)", "maxRows": 10}])
+         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_nopk; CREATE TABLE e2e_nopk(a int); INSERT INTO e2e_nopk VALUES (1)", "maxRows": 10}])
     br2 = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
                [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_nopk",
                  "offset": 0, "limit": 100}])
     check("无主键只读", br2.get("editable") is False, str(br2))
+    gsql_nopk = call("treeservice", "GenerateSQL", mid("treeservice", "GenerateSQL"),
+                     [conn_id, "postgres", "public", "e2e_nopk", "update"])
+    check("GenerateSQL 无主键拒绝", "没有主键" in str(gsql_nopk), str(gsql_nopk)[:160])
 
     # 排序防注入
     bad_order = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
@@ -265,6 +270,12 @@ def main():
     check("SaveSettings", st2.get("theme") == "dark" and st2.get("pageSize") == 500, str(st2))
     st3 = call("app", "GetSettings", method_id_of("app", "GetSettings"), [])
     check("设置已持久化", st3.get("theme") == "dark", str(st3))
+    st_sys = call("app", "SaveSettings", method_id_of("app", "SaveSettings"),
+                  [dict(st3, showSystemSchemas=True)])
+    schemas_sys = call("treeservice", "Schemas", mid("treeservice", "Schemas"), [conn_id, "postgres"])
+    check("显示系统 Schema 设置生效", "pg_catalog" in (schemas_sys or []), str(schemas_sys)[:200])
+    call("app", "SaveSettings", method_id_of("app", "SaveSettings"),
+         [dict(st_sys, showSystemSchemas=False)])
 
     # ---- 导出/导入（经服务，文件对话框在 UI 层） ----
     exp_path = "/tmp/pgpilot_e2e_export.sql"
@@ -403,6 +414,19 @@ def main():
     check("Schema Structure", isinstance(st, dict) and len(st.get("columns") or []) == 4
           and st.get("columns")[0].get("isPk") is True and st.get("editable") is True, str(st)[:300])
 
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql": "CREATE OR REPLACE VIEW e2e_view AS SELECT id, name FROM e2e_users",
+           "maxRows": 10}])
+    view_st = call("schemaservice", "Structure", mid("schemaservice", "Structure"),
+                   [conn_id, "postgres", "public", "e2e_view"])
+    check("Schema 视图只读", isinstance(view_st, dict) and view_st.get("kind") == "view"
+          and view_st.get("editable") is False and len(view_st.get("columns") or []) == 2, str(view_st)[:260])
+    view_br = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+                   [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_view",
+                     "offset": 0, "limit": 10, "count": True}])
+    check("视图数据可浏览", isinstance(view_br, dict) and len(view_br.get("rows") or []) >= 1
+          and view_br.get("editable") is False, str(view_br)[:200])
+
     pv = call("schemaservice", "PreviewTableChanges", mid("schemaservice", "PreviewTableChanges"),
               [conn_id, "postgres", {
                   "schema": "public", "table": "e2e_users",
@@ -523,7 +547,7 @@ def main():
 
     # ---- 清理 ----
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
-         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_schema_created; DROP TABLE IF EXISTS e2e_schema_renamed; DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv;", "maxRows": 10}])
+         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_schema_created; DROP TABLE IF EXISTS e2e_schema_renamed; DROP VIEW IF EXISTS e2e_view; DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv;", "maxRows": 10}])
     call("sessionservice", "CloseSession", mid("sessionservice", "CloseSession"), [sid])
     call("connectionservice", "Disconnect", mid("connectionservice", "Disconnect"), [conn_id])
     call("connectionservice", "Delete", mid("connectionservice", "Delete"), [conn_id, True])

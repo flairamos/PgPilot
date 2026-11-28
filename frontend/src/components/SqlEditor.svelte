@@ -24,7 +24,7 @@
 
   // 补全缓存：连接/库 → 表与列（后端一次查询返回）。
   const metaCache = new Map<string, CompletionTable[]>();
-  let metaLoading: Promise<CompletionTable[] | null> | null = null;
+  const metaPromises = new Map<string, Promise<CompletionTable[] | null>>();
 
   // 语句边界（用于别名解析；不追求完整 SQL 解析，只服务补全）。
   function currentStatement(model: MonacoNS.editor.ITextModel, position: MonacoNS.Position): string {
@@ -262,8 +262,9 @@
     const key = `${sess.connId}/${sess.database}`;
     const cached = metaCache.get(key);
     if (cached) return cached;
-    if (metaLoading) return metaLoading;
-    metaLoading = (async () => {
+    const pending = metaPromises.get(key);
+    if (pending) return pending;
+    const p = (async () => {
       try {
         const res = await api.completionMeta(sess.connId, sess.database);
         const tables = res.tables ?? [];
@@ -272,14 +273,16 @@
       } catch {
         return null;
       } finally {
-        metaLoading = null;
+        metaPromises.delete(key);
       }
     })();
-    return metaLoading;
+    metaPromises.set(key, p);
+    return p;
   }
 
   function invalidateMeta() {
     metaCache.clear();
+    metaPromises.clear();
   }
 
   function applyTheme() {

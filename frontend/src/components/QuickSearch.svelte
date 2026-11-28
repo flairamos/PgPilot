@@ -21,6 +21,8 @@
     inputEl?.focus();
   });
 
+  let searchSeq = 0;
+
   // 防抖搜索。
   $effect(() => {
     const kw = pattern.trim();
@@ -30,6 +32,9 @@
       return;
     }
     searchTimer = setTimeout(() => void doSearch(kw), 250);
+    return () => {
+      if (searchTimer) clearTimeout(searchTimer);
+    };
   });
 
   async function doSearch(kw: string) {
@@ -39,11 +44,14 @@
       results = [];
       return;
     }
+    const seq = ++searchSeq;
     try {
-      results = await api.searchObjects(connId, database, kw);
+      const found = await api.searchObjects(connId, database, kw);
+      if (seq !== searchSeq) return;
+      results = found;
       selected = 0;
     } catch (e) {
-      toast('error', errText(e));
+      if (seq === searchSeq) toast('error', errText(e));
     }
   }
 
@@ -96,7 +104,7 @@
       {:else if !results.length}
         <div class="qs-empty">{i.quickSearch.empty}</div>
       {:else}
-        {#each results as obj, idx (obj.type + obj.schema + obj.name)}
+        {#each results as obj, idx}
           <div
             class="qs-item"
             class:selected={idx === selected}

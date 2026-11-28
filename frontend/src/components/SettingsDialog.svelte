@@ -12,6 +12,7 @@
   async function apply() {
     await saveSettings();
     document.documentElement.className = themeClass();
+    window.dispatchEvent(new CustomEvent('pgpilot:settings-changed'));
   }
 </script>
 
@@ -44,7 +45,7 @@
         <input type="number" min="10" max="28" bind:value={appState.settings.fontSize} />
 
         <label class="full">
-          <input type="checkbox" bind:checked={appState.settings.showSystemSchemas} onchange={() => window.dispatchEvent(new CustomEvent('pgpilot:settings-changed'))} />
+          <input type="checkbox" bind:checked={appState.settings.showSystemSchemas} />
           {i.settings.showSystemSchemas}
         </label>
         <label class="full">

@@ -179,15 +179,21 @@ func (s *TreeService) GenerateSQL(connId, database, schema, table, kind string) 
 		colList += quoteIdentForSQL(c.Name)
 		colVals += "/*" + c.Name + "*/ ?"
 	}
+	if len(cols) == 0 {
+		return "", fmt.Errorf("表 %s 没有可用列", table)
+	}
 	var pkCols []string
 	if pk, err := meta.PrimaryKey(ctx, schema, table); err == nil && len(pk) > 0 {
 		for _, p := range pk {
 			pkCols = append(pkCols, quoteIdentForSQL(p)+" = ?")
 		}
 	}
-	pkWhere := "pk = ? /* TODO: 主键条件 */"
+	pkWhere := ""
 	if len(pkCols) > 0 {
 		pkWhere = joinAnd(pkCols)
+	}
+	if pkWhere == "" && (kind == "update" || kind == "delete") {
+		return "", fmt.Errorf("表 %s 没有主键，无法生成安全的 %s 模板", table, strings.ToUpper(kind))
 	}
 	switch kind {
 	case "select":
@@ -281,7 +287,7 @@ type NewSchemaInput struct {
 // CreateSchema 在指定数据库中新建 Schema。
 func (s *TreeService) CreateSchema(connId string, in NewSchemaInput) error {
 	if !validIdentifier(in.Name) {
-		return fmt.Errorf("Schema 名称不合法（仅允许字母、数字、下划线，且不能以数字开头）")
+		return fmt.Errorf("schema 名称不合法（仅允许字母、数字、下划线，且不能以数字开头）")
 	}
 	mc, ok := s.a.SessMgr.GetConnection(session.ConnKey{ConnID: connId, Database: in.Database})
 	if !ok {

@@ -10,10 +10,10 @@ import * as schemaService from '../../bindings/github.com/pgpilot/pgpilot/intern
 import * as dialogService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/dialogservice';
 import * as appService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/app.js';
 import type {
-  BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, CsvExportOptions,
-  CsvExportRequest, CsvImportOptions, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
-  ColumnChange, ConstraintChange, DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
-  ExecResultSummary, ExplainRoot, ExportRequest, FileFilter, IndexChange, NewTableSpec,
+  BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView,
+  CsvExportRequest, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
+  DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
+  ExecResultSummary, ExplainRoot, ExportRequest, FileFilter,
   GridFilter, HistoryEntry, ImportPreview, ImportReport, RiskCheckResult,
   PageQueryRequest, PageQueryResult, SearchObject, SessionInfo, Settings, TableChangePreview,
   TableChangeReport, TableChangeRequest,

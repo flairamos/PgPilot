@@ -30,9 +30,6 @@ type pgSession struct {
 	tx         pgx.Tx
 	backendPID atomic.Uint32 // 原子读取：Cancel 与 Exec 并发
 
-	// cancelRequested 标记最近一次用户取消请求（区分超时与主动取消）。
-	cancelRequested bool
-
 	stmtTimeoutSecs int
 	closed          bool
 }

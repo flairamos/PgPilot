@@ -146,7 +146,7 @@
       <thead>
         <tr>
           {#if showRowNumber}<th class="rownum">#</th>{/if}
-          {#each columns as c (c.name)}
+          {#each columns as c}
             <th>
               {c.name}
               <span class="col-type">{c.dataType}</span>

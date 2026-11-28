@@ -71,15 +71,6 @@ func validateNamesUnique(names []string, what string) error {
 	return nil
 }
 
-func inList(list []string, target string) bool {
-	for _, v := range list {
-		if v == target {
-			return true
-		}
-	}
-	return false
-}
-
 // planChanges 是纯 DDL 规划器：不访问数据库，便于单元测试。
 func planChanges(current *driver.TableStructure, req driver.TableChangeRequest) (*driver.TableChangePreview, error) {
 	if req.NewTable != nil {

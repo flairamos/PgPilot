@@ -85,6 +85,17 @@
   // F5 刷新选中节点/当前数据库；DDL 执行后刷新对应数据库节点。
   $effect(() => {
     const onRefresh = () => refreshSelected();
+    const onSettingsChanged = () => {
+      // 显示系统 Schema 等设置变化：重建根并重新加载此前已打开的数据库。
+      const openIds = root
+        .filter((n) => n.kind === 'database' && n.loaded)
+        .map((n) => n.id);
+      rebuildRoots();
+      for (const id of openIds) {
+        const node = findNode(id);
+        if (node) void refreshNode(node);
+      }
+    };
     const onSchemaChanged = (ev: Event) => {
       const d = (ev as CustomEvent).detail as { connId?: string; database?: string };
       if (!d?.connId || !d?.database) return;
@@ -92,9 +103,11 @@
       if (db?.loaded) void refreshNode(db);
     };
     window.addEventListener('pgpilot:refresh-tree', onRefresh);
+    window.addEventListener('pgpilot:settings-changed', onSettingsChanged);
     window.addEventListener('pgpilot:schema-changed', onSchemaChanged);
     return () => {
       window.removeEventListener('pgpilot:refresh-tree', onRefresh);
+      window.removeEventListener('pgpilot:settings-changed', onSettingsChanged);
       window.removeEventListener('pgpilot:schema-changed', onSchemaChanged);
     };
   });

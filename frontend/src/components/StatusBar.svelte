@@ -21,9 +21,13 @@
   });
 
   const active = $derived(tabStore.tabs.find((t) => t.id === tabStore.activeId));
-  const activeConn = $derived(
-    active?.session ? connStore.conns.find((c) => c.id === active.session!.connId) : undefined,
+  const activeConnId = $derived(
+    active?.session?.connId ?? active?.grid?.connId ?? active?.detail?.connId ?? '',
   );
+  const activeDatabase = $derived(
+    active?.session?.database ?? active?.grid?.database ?? active?.detail?.database ?? '',
+  );
+  const activeConn = $derived(connStore.conns.find((c) => c.id === activeConnId));
   const status = $derived(activeConn ? statusOf(activeConn.id) : 'closed');
   const degraded = $derived(status === 'degraded' || status === 'error');
 
@@ -45,8 +49,8 @@
   {#if activeConn}
     <span class="conn-color" style="background:{connColor(activeConn)}" />
     <span class="text-soft">{activeConn.name}</span>
-    {#if active?.session}
-      <span class="text-faint">/ {active.session.database}</span>
+    {#if activeDatabase}
+      <span class="text-faint">/ {activeDatabase}</span>
     {/if}
     {#if degraded}
       <button class="ghost small" style="color:var(--danger)" title={connStore.statusMsg[activeConn.id] ?? ''} onclick={() => void reconnect()}>

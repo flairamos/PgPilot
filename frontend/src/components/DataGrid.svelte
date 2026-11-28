@@ -66,7 +66,16 @@
   let chart = $state<{ column: string; data: ValueCount[] } | null>(null);
   let ctxMenu = $state<{ items: import('./ContextMenu.svelte').MenuItem[]; x: number; y: number } | null>(null);
   let editingCell = $state<{ row: number; col: number } | null>(null);
+  let editInputEl: HTMLInputElement | HTMLSelectElement | undefined = $state();
   let editValue = $state('');
+
+  // 单元格编辑器由 #if 动态挂载，autofocus 在部分 WebView 不生效，显式聚焦。
+  $effect(() => {
+    if (editingCell && editInputEl) {
+      editInputEl.focus();
+      if (editInputEl instanceof HTMLInputElement) editInputEl.select();
+    }
+  });
   let lastReport = $state<{ ok: boolean; text: string } | null>(null);
 
   const editable = $derived(browse?.editable ?? false);
@@ -80,6 +89,8 @@
     loading = true;
     selectedRows = new Set();
     lastSelectedRow = null;
+    scrollTop = 0;
+    if (tableWrapEl) tableWrapEl.scrollTop = 0;
     try {
       const res = await api.browseTable({
         connId: grid.connId,
@@ -318,17 +329,19 @@
       const deletes: RowKey[] = pendingDeletes.map((d) => d.key);
       let emptyRows = 0;
       const inserts: RowInsert[] = [];
-      for (const p of pendingInserts) {
+      const insertSourceIdxs: number[] = [];
+      pendingInserts.forEach((p, pendingIdx) => {
         const values: Record<string, unknown> = {};
         for (const [col, cell] of Object.entries(p.cells)) {
           if (cell.touched) values[col] = cell.value;
         }
         if (Object.keys(values).length === 0) {
           emptyRows++;
-          continue;
+          return;
         }
         inserts.push({ values });
-      }
+        insertSourceIdxs.push(pendingIdx);
+      });
       if (emptyRows > 0) toast('info', `已跳过 ${emptyRows} 行空记录（未填写任何列）`);
 
       const report = await api.updateRows({
@@ -345,7 +358,9 @@
         else if (report.failedOp === 'update') {
           const u = pendingUpdates[report.failedIndex];
           if (u) failedCell = { row: u.rowIdx, col: u.colIdx };
-        } else if (report.failedOp === 'insert') failedInsert = report.failedIndex;
+        } else if (report.failedOp === 'insert') {
+          failedInsert = insertSourceIdxs[report.failedIndex] ?? null;
+        }
         const detail = [failedErr?.code, failedErr?.message, failedErr?.hint].filter(Boolean).join(' · ');
         lastReport = { ok: false, text: `${i.grid.submitFailed}: ${detail}` };
         toast('error', lastReport.text, 9000);
@@ -372,8 +387,12 @@
     if (!browse) return;
     const head = browse.columns.map((c) => c.name).join('\t');
     const body = browse.rows.map((r) => r.map((v) => (v === null ? 'NULL' : v)).join('\t')).join('\n');
-    await navigator.clipboard.writeText(head + '\n' + body);
-    toast('success', i.io.copied);
+    try {
+      await navigator.clipboard.writeText(head + '\n' + body);
+      toast('success', i.io.copied);
+    } catch {
+      toast('error', '复制失败');
+    }
   }
 
   // 打开导入/导出对话框（带当前筛选项）。
@@ -504,7 +523,8 @@
       row.forEach((val, i) => {
         const ci = mapping[i];
         if (ci === undefined || ci < 0) return;
-        cells[cols[ci].name] = { value: val === '' ? null : val, touched: true };
+        // 空单元格按空字符串处理；\N 显式表示 NULL（Excel 粘贴常见空值不应误判为 NULL）。
+        cells[cols[ci].name] = { value: val === '\\N' ? null : val, touched: true };
       });
       pendingInserts.push({ cells });
     }
@@ -513,6 +533,8 @@
 
   function onPaste(e: ClipboardEvent) {
     if (!editable || !browse) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select')) return;
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (!text.trim()) return;
     e.preventDefault();
@@ -559,6 +581,13 @@
   function onScroll() {
     if (tableWrapEl) scrollTop = tableWrapEl.scrollTop;
   }
+
+  // 快速筛选变化后回到顶部，避免虚拟窗口停在已不存在的行范围。
+  $effect(() => {
+    void quickFilter;
+    scrollTop = 0;
+    if (tableWrapEl) tableWrapEl.scrollTop = 0;
+  });
 
   $effect(() => {
     if (tableWrapEl) {
@@ -694,14 +723,18 @@
         onscroll={onScroll}
         onpaste={onPaste}
         tabindex="0"
-        onclick={(e) => (e.currentTarget as HTMLElement).focus()}
+        onclick={(e) => {
+          const el = e.target as HTMLElement;
+          if (el.closest('input, select, button, textarea, a')) return;
+          (e.currentTarget as HTMLElement).focus();
+        }}
       >
         <div class="virtual-inner" style="height:{totalBodyH}px; padding-top:{topSpacerH}px">
         <table class="meta-table grid-table">
           <thead>
             <tr>
               <th class="rownum">#</th>
-              {#each browse.columns as c (c.name)}
+              {#each browse.columns as c}
                 <th onclick={() => sortBy(c.name)} oncontextmenu={(e) => colMenu(e, c.name)} style="cursor: pointer">
                   {c.name}
                   <span class="col-type">{c.dataType}</span>
@@ -741,16 +774,16 @@
                   >
                     {#if editingCell?.row === ri && editingCell?.col === ci}
                       {#if isBoolCol(col)}
-                        <select bind:value={editValue} onblur={commitEdit}>
+                        <select bind:this={editInputEl} bind:value={editValue} onblur={commitEdit}>
                           <option value="">（NULL）</option>
                           <option value="true">true</option>
                           <option value="false">false</option>
                         </select>
                       {:else if isJsonCol(col)}
-                        <input class="mono" bind:value={editValue} onblur={commitEdit}
+                        <input class="mono" bind:this={editInputEl} bind:value={editValue} onblur={commitEdit}
                           onkeydown={(e) => e.key === 'Enter' && commitEdit()} />
                       {:else}
-                        <input bind:value={editValue} onblur={commitEdit}
+                        <input bind:this={editInputEl} bind:value={editValue} onblur={commitEdit}
                           onkeydown={(e) => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') cancelEdit(); }} />
                       {/if}
                     {:else}

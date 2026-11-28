@@ -29,9 +29,8 @@ type App struct {
 	History  *sqlhistory.Store
 	settings *Settings
 
-	mu        sync.Mutex
-	appRef    *application.App
-	uploadSeq int
+	mu     sync.Mutex
+	appRef *application.App
 
 	// transientMu 保护本会话临时密码（未保存密码的连接，仅内存）。
 	transientMu sync.RWMutex

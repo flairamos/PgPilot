@@ -166,6 +166,8 @@ import * as export$0 from "../export/models.js";
  * @property {number} durationMs
  * @property {number} errorCount
  * @property {driver$0.StatementResult[] | null} statements
+ * @property {boolean} inTx
+ * @property {boolean} autoCommit
  */
 
 /**

@@ -393,6 +393,8 @@ export interface ExecRequest {
 
 export interface ExecResultSummary {
   statementCount: number;
+  inTx?: boolean;
+  autoCommit?: boolean;
   durationMs: number;
   errorCount: number;
   statements?: StatementResult[];

@@ -21,15 +21,6 @@ var composedClauses = map[string]bool{
 	"UNION": true, "INTERSECT": true, "EXCEPT": true,
 }
 
-// joinKeywords JOIN 类关键字：换行。
-var joinKeywords = map[string]bool{
-	"JOIN": true, "LEFT": false, "RIGHT": false, "INNER": false, "OUTER": false,
-	"FULL": false, "CROSS": false, "NATURAL": false,
-}
-
-// andOr 需要缩进换行的连接词。
-var andOr = map[string]bool{"AND": true, "OR": true}
-
 // keywords 所有关键字（大写化集合，保守覆盖常用集）。
 var keywords = map[string]bool{}
 

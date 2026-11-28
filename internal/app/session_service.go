@@ -96,6 +96,8 @@ type ExecResultSummary struct {
 	DurationMs     int64                    `json:"durationMs"`
 	ErrorCount     int                      `json:"errorCount"`
 	Statements     []driver.StatementResult `json:"statements"`
+	InTx           bool                     `json:"inTx"`
+	AutoCommit     bool                     `json:"autoCommit"`
 }
 
 // ExecSQL 执行 SQL（F-E04/F-R01/F-R02）。
@@ -167,6 +169,8 @@ func (s *SessionService) ExecSQL(req ExecRequest) (*ExecResultSummary, error) {
 	}
 	summary := &ExecResultSummary{
 		StatementCount: len(res.Statements),
+		InTx:           ms.Inner.InTransaction(),
+		AutoCommit:     ms.Inner.AutoCommit(),
 		DurationMs:     res.TotalDuration,
 		Statements:     res.Statements,
 	}
@@ -339,6 +343,9 @@ func (s *SessionService) BrowseTable(req BrowseRequest) (*BrowseResult, error) {
 		}
 	}
 
+	// 主键：既决定可编辑性，也作为未指定排序时的稳定分页顺序。
+	pk, _ := meta.PrimaryKey(ctx, req.Schema, req.Table)
+
 	// 数据页。
 	orderBy := ""
 	if req.OrderBy != "" {
@@ -348,6 +355,12 @@ func (s *SessionService) BrowseTable(req BrowseRequest) (*BrowseResult, error) {
 			return nil, err
 		}
 		orderBy = " ORDER BY " + orderSQL
+	} else if len(pk) > 0 {
+		parts := make([]string, 0, len(pk))
+		for _, c := range pk {
+			parts = append(parts, quoteIdentSQL(c))
+		}
+		orderBy = " ORDER BY " + strings.Join(parts, ", ")
 	}
 	dataSQL := "SELECT * FROM " + tbl + whereClause(whereSQL) + orderBy +
 		fmt.Sprintf(" LIMIT %d OFFSET %d", req.Limit, req.Offset)
@@ -357,7 +370,6 @@ func (s *SessionService) BrowseTable(req BrowseRequest) (*BrowseResult, error) {
 	}
 
 	// 编辑能力（F-G03）：主键识别。
-	pk, _ := meta.PrimaryKey(ctx, req.Schema, req.Table)
 	editable := len(pk) > 0
 	if req.Schema == "information_schema" || len(req.Schema) >= 3 && req.Schema[:3] == "pg_" {
 		editable = false // 系统表只读

@@ -57,6 +57,7 @@ export function CreateGroup(name) {
 
 /**
  * Delete 删除连接。clearSecret 为 true 时同步清除保存的凭据。
+ * 删除前先断开该连接下的全部数据库，避免残留会话。
  * @param {string} id
  * @param {boolean} clearSecret
  * @returns {$CancellablePromise<void>}

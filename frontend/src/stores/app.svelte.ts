@@ -75,6 +75,7 @@ export async function initApp(): Promise<void> {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (appState.settings.theme === 'system') {
       document.documentElement.className = themeClass();
+      window.dispatchEvent(new Event('pgpilot:theme-changed'));
     }
   });
   document.documentElement.className = themeClass();
