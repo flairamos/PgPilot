@@ -1,0 +1,111 @@
+// 连接与对象树状态。
+import { api, errText } from '../lib/api';
+import { toast, toastError } from './app.svelte';
+import type { ConnView, DatabaseInfo } from '../lib/types';
+
+export interface DbNode {
+  connId: string;
+  database: string;
+  open: boolean;
+}
+
+interface ConnStoreState {
+  conns: ConnView[];
+  groups: string[];
+  // openDbs 已打开的数据库（connId → 数据库列表 → 已打开集合）
+  openDbs: Record<string, string[]>;
+  activeDbs: Record<string, string>; // connId → 当前选中数据库
+  connecting: Record<string, boolean>;
+}
+
+export const connStore = $state<ConnStoreState>({
+  conns: [],
+  groups: [],
+  openDbs: {},
+  activeDbs: {},
+  connecting: {},
+});
+
+// refreshConns 从后端刷新连接列表。
+export async function refreshConns(): Promise<void> {
+  try {
+    connStore.conns = await api.listConns();
+    connStore.groups = await api.groups();
+  } catch (e) {
+    console.log('[DBG refreshConns] THREW:', String(e).slice(0, 200));
+    toastError(e);
+  }
+}
+
+// connColorMap 8 色标记的实际色值。
+export const colorValues: Record<string, string> = {
+  red: '#e5484d',
+  orange: '#f76b15',
+  yellow: '#ffb224',
+  green: '#30a46c',
+  cyan: '#00a2c7',
+  blue: '#0090ff',
+  purple: '#6e56cf',
+  gray: '#8d8d8d',
+};
+
+export function connColor(c: ConnView): string {
+  return c.color ? colorValues[c.color] ?? '' : '';
+}
+
+// connectConn 连接并展示数据库列表（F-C06）。
+export async function connectConn(id: string): Promise<DatabaseInfo[]> {
+  connStore.connecting[id] = true;
+  try {
+    const dbs = await api.connect(id);
+    connStore.openDbs[id] = dbs.map((d) => d.name);
+    return dbs;
+  } catch (e) {
+    toast('error', errText(e), 6000);
+    return [];
+  } finally {
+    connStore.connecting[id] = false;
+  }
+}
+
+// openDatabase 打开数据库连接（对象树/编辑器使用）。
+export async function openDatabase(connId: string, database: string): Promise<boolean> {
+  try {
+    await api.openDatabase(connId, database);
+    connStore.activeDbs[connId] = database;
+    return true;
+  } catch (e) {
+    toastError(e);
+    return false;
+  }
+}
+
+// disconnectConn 断开连接（全部数据库，F-C07）。
+export async function disconnectConn(id: string): Promise<void> {
+  try {
+    await api.disconnect(id);
+    delete connStore.openDbs[id];
+  } catch (e) {
+    toastError(e);
+  }
+}
+
+// isDbOpen 判断 (connId, db) 是否已打开（由事件驱动维护）。
+const openKeys = $state<Record<string, boolean>>({});
+
+export function markDbOpen(connId: string, database: string, open: boolean): void {
+  openKeys[`${connId}/${database}`] = open;
+}
+
+export function isDbOpen(connId: string, database: string): boolean {
+  return openKeys[`${connId}/${database}`] === true;
+}
+
+// 监听连接状态事件。
+export function watchConnStatus(): void {
+  window.addEventListener('pgpilot:connstatus', ((ev: CustomEvent) => {
+    const d = ev.detail as { connId: string; database: string; status: string };
+    if (d.status === 'open') markDbOpen(d.connId, d.database, true);
+    if (d.status === 'closed' || d.status === 'error') markDbOpen(d.connId, d.database, false);
+  }) as EventListener);
+}

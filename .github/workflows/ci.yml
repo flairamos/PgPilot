@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Go 质量门禁（Linux 下无法编译 wails GUI，质量检查在 Windows runner 执行）
+      - name: Go lint
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          test -z "$(gofmt -l . )" || (gofmt -l . && exit 1)
+          go vet ./...
+
+      - name: Go test（单元）
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: go test ./internal/...
+
+      - name: Frontend deps
+        working-directory: frontend
+        run: npm ci
+
+      - name: Frontend type check
+        working-directory: frontend
+        run: npm run check
+
+      - name: Frontend build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Build (windows/amd64)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: go build -o bin/PgPilot.exe .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PgPilot-windows
+          path: bin/PgPilot.exe

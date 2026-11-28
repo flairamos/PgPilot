@@ -1,0 +1,98 @@
+# PgPilot
+
+轻量级 PostgreSQL 桌面客户端 —— 取 DBeaver 的克制与 Navicat 的流畅，聚焦日常开发中最高频的数据库操作场景。
+
+> 纯 Go 后端（pgx v5，无 CGO）· Wails v3 · Svelte 5 + TypeScript · MIT 开源
+
+![PgPilot 截图](docs/screenshot.png)
+
+## 功能
+
+- **连接管理**：分组/颜色标记/SSH 隧道/SSL 各模式/连接级查询超时；密码仅存 Windows 凭据管理器
+- **对象浏览器**：库 → Schema → 表/视图/物化视图/序列/函数，惰性加载；从系统目录反向生成 DDL（含 ENUM、序列、索引、注释，可直接在新库执行）；右键新建数据库/Schema、快捷生成 SQL、查看数据
+- **SQL 编辑器**：Monaco 多标签页、元数据自动补全（表别名感知）、多语句执行与多结果子标签、取消执行（pg_cancel_backend）、手动事务、危险 SQL 防呆（无 WHERE 的 UPDATE/DELETE、TRUNCATE、DROP）、内置格式化器、执行历史（SQLite，5000 条）、草稿自动恢复、标签页级超时覆盖
+- **数据网格**：分页浏览、排序/筛选（SQL 重查，值一律参数化）、主键识别与只读降级、单元格编辑/新增/删除、变更暂存与事务提交（失败回滚并定位）、JSONB 编辑器、值分布 Top 20
+- **导入导出**：SQL 文件导出（游标流式生成 INSERT，含 CREATE TABLE 前置选项、批量多值）；SQL 文件导入（流式逐语句执行，单事务/逐语句双模式、错误定位报告）
+- **EXPLAIN**：`EXPLAIN (ANALYZE, FORMAT JSON)` 计划树可视化，耗时占比条、估计/实际行数偏差 >10 倍标橙
+- **全局**：亮/暗/跟随系统主题、Ctrl+P 对象搜索、单实例、三栏布局持久化、简体中文界面
+
+## 构建
+
+依赖：Go ≥ 1.26、Node ≥ 20、[Task](https://taskfile.dev)、Wails v3 CLI。
+
+```bash
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+task build            # 当前平台
+task package          # 安装包（Windows NSIS）
+GOOS=windows task build  # 交叉编译
+```
+
+前端独立开发：
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+## 开发
+
+```bash
+task dev        # 热重载开发模式
+task test       # Go 测试
+task lint       # gofmt/go vet/eslint
+```
+
+### 集成测试（可选）
+
+针对真实 PostgreSQL 运行：
+
+```bash
+PGPILOT_TEST_DSN="postgres://user:pass@127.0.0.1:5432/postgres?sslmode=disable" \
+  go test -tags purego ./internal/driver/postgres/
+```
+
+### E2E（server 模式）
+
+```bash
+go build -tags server,purego -o bin/pgpilot-server .
+PGPILOT_NO_SINGLE_INSTANCE=1 ./bin/pgpilot-server   # HTTP :8080
+python3 e2e/e2e_bindings.py                          # 42 项绑定层全链路
+```
+
+server 模式（`-tags server`）以纯 HTTP 服务运行同一套代码，可用于无 GUI 环境验证。
+
+## 架构
+
+```
+main.go                  # 入口：服务注册、窗口、单实例
+internal/
+  driver/                # 驱动抽象层（Connection/Session/MetadataReader）
+    postgres/            #   pgx 实现（连接池/元数据/执行管线/行编辑/EXPLAIN/SSH 隧道）
+  sqlsplit/              # 语句切分器（$$ 美元引号/字符串/注释感知）
+  sqlfmt/                # 内置 SQL 格式化器
+  connmgr/               # 连接配置（connections.json，schema 版本迁移）
+  securestore/           # 凭据存储（Windows Credential Manager / 开发环境加密文件）
+  session/               # 会话管理（标签页 ↔ 连接/事务绑定）、草稿
+  sqlhistory/            # 执行历史（modernc.org/sqlite，纯 Go）
+  export/                # SQL 文件导出/导入（流式）
+  app/                   # Wails Service 层（前端唯一入口）
+frontend/                # Svelte 5 + TS（Monaco/网格惰性加载）
+  bindings/              # wails3 自动生成（勿手改）
+```
+
+**抽象层规则**：`internal/` 中除 `driver/postgres` 外的任何包不得 import 具体数据库驱动（`go list -deps` 断言）。
+
+## 安全设计
+
+- 密码仅存 Windows Credential Manager（`PgPilot/connection/{uuid}`），配置文件不含任何密码字段
+- 网格筛选/排序/行编辑一律参数化（标识符经 `pgx.Identifier` 引用，值经占位符绑定）
+- 危险 SQL（无 WHERE 的 UPDATE/DELETE、TRUNCATE、DROP）执行前强制确认（可关）
+
+## 与需求文档的差异（V1 工程决策）
+
+- **数据网格**：未集成 AG Grid，改为内置表格 + 行窗口化虚拟滚动（固定 26px 行高，万行数据分页浏览下渲染性能可控），减少一份大型依赖；接口与交互遵循文档规格
+- **平台**：代码保持跨平台可编译；V1 验收目标仍为 Windows 10/11（Linux/macOS 可用 `-tags purego` 构建但不作验收范围）
+- **绑定目录**：Wails v3 生成的绑定位于 `frontend/bindings`（v3 约定），前端经 `src/lib/api.ts` 类型化封装调用
+
+## 许可证
+
+MIT。依赖许可证均兼容（pgx/Wails/Monaco/MIT，modernc.org/sqlite 为 BSD/MIT 类）。

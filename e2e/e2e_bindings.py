@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""PgPilot E2E：经 Wails server HTTP 绑定层驱动全部服务（与前端同一条 IPC 路径）。"""
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+
+BASE = "http://127.0.0.1:8080/wails/runtime"
+CID = "e2e-client"
+
+PASS = 0
+FAIL = 0
+
+
+def call(service_file, func, method_id, args=None):
+    """调用绑定方法（methodID 与生成的绑定文件一致）。"""
+    body = {
+        "object": 0,
+        "method": 0,
+        "args": {"call-id": f"call-{time.time_ns()}", "methodID": method_id, "args": args or []},
+    }
+    req = urllib.request.Request(
+        BASE,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "x-wails-client-id": CID},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            raw = resp.read().decode()
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode()  # 服务端错误以 422 + 文本返回
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+
+
+def check(name, cond, detail=""):
+    global PASS, FAIL
+    if cond:
+        PASS += 1
+        print(f"  ✓ {name}")
+    else:
+        FAIL += 1
+        print(f"  ✗ {name} {detail}")
+
+
+def method_id_of(service, fn):
+    """从生成绑定文件提取 methodID。"""
+    import re
+    path = f"frontend/bindings/github.com/pgpilot/pgpilot/internal/app/{service}.js"
+    src = open(path).read()
+    m = re.search(rf"export function {fn}\([^)]*\) \{{\s*return \$Call\.ByID\((\d+)", src)
+    if not m:
+        raise RuntimeError(f"method {fn} not found in {service}")
+    return int(m.group(1))
+
+
+def main():
+    print("== PgPilot E2E（HTTP 绑定层）==")
+
+    # ---- 连接管理 ----
+    mid = lambda s, f: method_id_of(s, f)
+
+    conns = call("connectionservice", "List", mid("connectionservice", "List"))
+    if isinstance(conns, list) and conns:
+        for c in conns:  # 清理上次运行的残留
+            call("connectionservice", "Delete", mid("connectionservice", "Delete"), [c["id"], True])
+        conns = call("connectionservice", "List", mid("connectionservice", "List"))
+    check("List 初始为空", conns == [], str(conns))
+
+    save_id = mid("connectionservice", "Save")
+    saved = call("connectionservice", "Save", save_id, [{
+        "name": "e2e-local", "group": "测试组", "color": "blue",
+        "host": "127.0.0.1", "port": 15432, "database": "postgres",
+        "user": "pgpilot", "sslMode": "disable",
+        "ssh": {"enabled": False, "host": "", "port": 22, "user": "", "authType": "password",
+                "privateKeyPath": "", "hasPassword": False, "hasPassphrase": False},
+        "sshCredentials": {},
+        "poolSize": 5, "connectTimeoutSecs": 5, "queryTimeoutSecs": 0,
+        "savePassword": False, "comment": "E2E 连接",
+    }])
+    conn_id = saved["id"] if isinstance(saved, dict) else None
+    check("Save 新建连接", bool(conn_id), str(saved))
+    check("Save 规范化默认值", saved.get("port") == 15432 and saved.get("sslMode") == "disable", str(saved))
+
+    tr = call("connectionservice", "Test", mid("connectionservice", "Test"), [saved])
+    check("Test 连接成功", tr.get("success") is True and "PostgreSQL" in (tr.get("serverVersion") or ""), str(tr))
+
+    # 错误分类：错误端口 → 网络错误
+    bad = dict(saved, port=15999)
+    tr_bad = call("connectionservice", "Test", mid("connectionservice", "Test"), [bad])
+    check("Test 网络失败被分类", tr_bad.get("success") is False, str(tr_bad))
+
+    # ---- 连接 + 库列表 ----
+    dbs = call("connectionservice", "Connect", mid("connectionservice", "Connect"), [conn_id])
+    names = [d["name"] for d in dbs] if isinstance(dbs, list) else []
+    check("Connect 返回库列表", "postgres" in names and "template0" not in names, str(names))
+
+    od = call("connectionservice", "OpenDatabase", mid("connectionservice", "OpenDatabase"), [conn_id, "postgres"])
+    check("OpenDatabase", od in (None, {}, ""), str(od))
+
+    # ---- 对象树 ----
+    schemas = call("treeservice", "Schemas", mid("treeservice", "Schemas"), [conn_id, "postgres"])
+    check("Schemas 含 public", isinstance(schemas, list) and "public" in schemas, str(schemas))
+    check("Schemas 隐藏系统库", "pg_catalog" not in schemas and "information_schema" not in schemas, str(schemas))
+
+    # fixture 未建 → tables 应为空但不报错
+    tables = call("treeservice", "Tables", mid("treeservice", "Tables"), [conn_id, "postgres", "public"])
+    check("Tables 返回列表", isinstance(tables, list), str(tables))
+
+    # 建测试对象（经 SQL）
+    sid = call("sessionservice", "CreateSession", mid("sessionservice", "CreateSession"), [conn_id, "postgres"])["id"]
+    setup_sql = """
+    DROP TABLE IF EXISTS e2e_users CASCADE;
+    CREATE TABLE e2e_users (id bigint PRIMARY KEY, name text NOT NULL, email text UNIQUE, note text);
+    COMMENT ON TABLE e2e_users IS 'E2E 表';
+    INSERT INTO e2e_users VALUES (1,'alice','a@x.com','row1'), (2,'bob',NULL,'row2');
+    """
+    r = call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+             [{"sessionId": sid, "sql": setup_sql, "maxRows": 100}])
+    check("ExecSQL 建表", isinstance(r, dict) and r.get("errorCount") == 0, str(r))
+
+    tables = call("treeservice", "Tables", mid("treeservice", "Tables"), [conn_id, "postgres", "public"])
+    e2e = [t for t in tables if t["name"] == "e2e_users"]
+    check("Tables 含 e2e_users", len(e2e) == 1 and e2e[0]["comment"] == "E2E 表", str(e2e))
+
+    cols = call("treeservice", "Columns", mid("treeservice", "Columns"), [conn_id, "postgres", "public", "e2e_users"])
+    check("Columns 含主键标记", any(c.get("isPk") for c in cols), str(cols))
+
+    ddl = call("treeservice", "DDL", mid("treeservice", "DDL"), [conn_id, "postgres", "public", "e2e_users"])
+    check("DDL 生成", 'CREATE TABLE "public"."e2e_users"' in ddl and "COMMENT ON TABLE" in ddl, ddl[:120])
+
+    gsql = call("treeservice", "GenerateSQL", mid("treeservice", "GenerateSQL"),
+                [conn_id, "postgres", "public", "e2e_users", "select"])
+    check("GenerateSQL SELECT", "SELECT" in gsql and "FROM" in gsql, gsql)
+
+    # ---- 执行管线（多语句 + 事件） ----
+    r = call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+             [{"sessionId": sid, "sql": "SELECT 1 AS a;\nSELECT 'x;y' AS b;\nSELECT * FROM e2e_users ORDER BY id;", "maxRows": 100}])
+    check("多语句执行", isinstance(r, dict) and r.get("statementCount") == 3, str(r))
+
+    hist = call("historyservice", "List", mid("historyservice", "List"), [5])
+    check("历史已记录", isinstance(hist, list) and len(hist) >= 2 and any("SELECT 1 AS a" in h["sql"] for h in hist), str(hist)[:200])
+
+    # 危险 SQL
+    risk = call("sessionservice", "CheckDangerous", mid("sessionservice", "CheckDangerous"), ["UPDATE e2e_users SET name='x'"])
+    check("危险 SQL 检测", risk.get("safe") is False and risk["risks"][0]["kind"] == "update_no_where", str(risk))
+    risk2 = call("sessionservice", "CheckDangerous", mid("sessionservice", "CheckDangerous"),
+                 ["UPDATE e2e_users SET name='x' WHERE id=1"])
+    check("带 WHERE 不告警", risk2.get("safe") is True, str(risk2))
+
+    # 事务
+    sinfo = call("sessionservice", "SetAutoCommit", mid("sessionservice", "SetAutoCommit"), [sid, False])
+    check("切手动事务", sinfo.get("autoCommit") is False, str(sinfo))
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql": "INSERT INTO e2e_users VALUES (99,'tx','tx@x',NULL)", "maxRows": 10}])
+    sinfo = call("sessionservice", "GetSession", mid("sessionservice", "GetSession"), [sid])
+    check("InTx 标记", sinfo.get("inTx") is True, str(sinfo))
+    blocked = call("sessionservice", "SetAutoCommit", mid("sessionservice", "SetAutoCommit"), [sid, True])
+    check("事务中切自动提交被拒", "未提交" in str(blocked), str(blocked))
+    sinfo = call("sessionservice", "Rollback", mid("sessionservice", "Rollback"), [sid])
+    check("Rollback", sinfo.get("inTx") is False, str(sinfo))
+    sinfo = call("sessionservice", "SetAutoCommit", mid("sessionservice", "SetAutoCommit"), [sid, True])
+    check("回滚后可切自动提交", sinfo.get("autoCommit") is True, str(sinfo))
+
+    # ---- 网格 ----
+    br = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+              [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_users",
+                "filters": [{"column": "name", "op": "eq", "value": "alice"}], "offset": 0, "limit": 100}])
+    check("BrowseTable 过滤", br.get("total") == 1 and br.get("editable") is True, str(br)[:200])
+    check("BrowseTable 列类型", br["columns"][0]["dataType"] == "bigint", str(br["columns"]))
+
+    upd = call("sessionservice", "UpdateRows", mid("sessionservice", "UpdateRows"),
+               [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_users",
+                 "updates": [{"key": {"values": {"id": "1"}}, "column": "name", "value": "alice-e2e"}],
+                 "deletes": [], "inserts": [{"values": {"id": "3", "name": "carol", "email": None, "note": None}}]}])
+    check("UpdateRows", upd.get("updated") == 1 and upd.get("inserted") == 1, str(upd))
+
+    # 无主键只读
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql": "CREATE TABLE e2e_nopk(a int); INSERT INTO e2e_nopk VALUES (1)", "maxRows": 10}])
+    br2 = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+               [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_nopk",
+                 "offset": 0, "limit": 100}])
+    check("无主键只读", br2.get("editable") is False, str(br2))
+
+    # 排序防注入
+    bad_order = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+                     [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_users",
+                       "orderBy": "id; DROP TABLE e2e_users", "offset": 0, "limit": 10}])
+    check("ORDER BY 防注入", "不存在" in str(bad_order) or "不合法" in str(bad_order), str(bad_order)[:100])
+
+    # 值分布
+    dist = call("sessionservice", "Distribute", mid("sessionservice", "Distribute"),
+                [conn_id, "postgres", "public", "e2e_users", "name", [], ""])
+    check("值分布 TopN", isinstance(dist, list) and len(dist) >= 1, str(dist)[:120])
+
+    # ---- EXPLAIN ----
+    ex = call("sessionservice", "Explain", mid("sessionservice", "Explain"),
+              [{"connId": conn_id, "database": "postgres", "sql": "SELECT * FROM e2e_users WHERE id > 0", "analyze": True}])
+    check("EXPLAIN 树", isinstance(ex, dict) and ex.get("analyzed") is True and ex.get("root", {}).get("nodeType"), str(ex)[:150])
+
+    # ---- 格式化 ----
+    fmt = call("app", "FormatSQL", method_id_of("app", "FormatSQL"), ["select a,b from t where x=1"])
+    check("FormatSQL", "SELECT" in fmt and "\nFROM" in fmt, repr(fmt))
+
+    # ---- 草稿 ----
+    ld = call("app", "SaveDrafts", method_id_of("app", "SaveDrafts"),
+              [[{"id": "t1", "title": "草稿", "connId": conn_id, "database": "postgres",
+                 "content": "SELECT 'draft';", "active": True, "order": 0}]])
+    check("SaveDrafts", ld in (None, {}, ""), str(ld))
+    ld = call("app", "LoadDrafts", method_id_of("app", "LoadDrafts"), [])
+    check("LoadDrafts 往返", isinstance(ld, list) and len(ld) == 1 and ld[0]["content"] == "SELECT 'draft';", str(ld)[:150])
+
+    # ---- 设置 ----
+    st = call("app", "GetSettings", method_id_of("app", "GetSettings"), [])
+    check("GetSettings 可读取", st.get("pageSize", 0) >= 100 and st.get("theme") in ("light", "dark", "system"), str(st))
+    st2 = call("app", "SaveSettings", method_id_of("app", "SaveSettings"), [dict(st, theme="dark", pageSize=500)])
+    check("SaveSettings", st2.get("theme") == "dark" and st2.get("pageSize") == 500, str(st2))
+    st3 = call("app", "GetSettings", method_id_of("app", "GetSettings"), [])
+    check("设置已持久化", st3.get("theme") == "dark", str(st3))
+
+    # ---- 导出/导入（经服务，文件对话框在 UI 层） ----
+    exp_path = "/tmp/pgpilot_e2e_export.sql"
+    exp = call("exportservice", "Export", mid("exportservice", "Export"),
+               [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_users",
+                 "filePath": exp_path, "options": {"includeCreateTable": True, "batchRows": 2}}])
+    check("Export 成功", exp == 0 or exp is None, str(exp))
+    content = open(exp_path, encoding="utf-8").read()
+    check("导出内容含 INSERT+列名+事务", "INSERT INTO" in content and "BEGIN;" in content and '"id"' in content, content[:200])
+
+    # 导入预览
+    pv = call("exportservice", "PreviewImport", mid("exportservice", "PreviewImport"), [exp_path])
+    check("PreviewImport 语句统计", pv.get("statements", 0) >= 2, str(pv))
+
+    # 导入到同一库会冲突（对象已存在）→ 用逐语句模式验证错误报告能力
+    imp = call("exportservice", "Import", mid("exportservice", "Import"),
+               [{"connId": conn_id, "database": "postgres", "filePath": exp_path, "mode": "per"}])
+    check("Import 逐语句报告失败数", isinstance(imp, dict) and imp.get("failed", 0) >= 1 and imp.get("hasError") is True, str(imp)[:200])
+
+    # 剪贴板族（前端能力，此处验证数据 API 已覆盖）
+
+    # ---- 清理 ----
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk;", "maxRows": 10}])
+    call("sessionservice", "CloseSession", mid("sessionservice", "CloseSession"), [sid])
+    call("connectionservice", "Disconnect", mid("connectionservice", "Disconnect"), [conn_id])
+    call("connectionservice", "Delete", mid("connectionservice", "Delete"), [conn_id, True])
+    conns = call("connectionservice", "List", mid("connectionservice", "List"))
+    check("删除后列表为空", conns == [], str(conns))
+
+    print(f"\n结果：{PASS} 通过，{FAIL} 失败")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()

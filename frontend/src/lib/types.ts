@@ -1,0 +1,401 @@
+// 与 Go 侧模型对应的 TypeScript 类型（镜像 internal/driver 与 internal/app）。
+
+// 错误信息。
+export interface ErrorInfo {
+  message: string;
+  code?: string;
+  position?: number;
+  line?: number;
+  detail?: string;
+  hint?: string;
+  kind: string; // timeout/auth/network/ssl/constraint/syntax/canceled/other...
+}
+
+// 列描述。
+export interface ColumnDesc {
+  name: string;
+  dataType: string;
+  nullable: boolean;
+  default?: string;
+  comment?: string;
+}
+
+// 单语句结果。
+export interface StatementResult {
+  index: number;
+  sql: string;
+  type: string; // SELECT/DML/DDL/OTHER
+  columns: ColumnDesc[];
+  rows: (string | null)[][];
+  rowCount: number;
+  rowsAffected: number;
+  durationMs: number;
+  truncated: boolean;
+  totalEstimate: number;
+  error?: ErrorInfo;
+}
+
+// 语句事件载荷。
+export interface StatementEvent {
+  sessionId: string;
+  statement: StatementResult;
+}
+
+// 连接状态事件。
+export interface ConnStatusEvent {
+  connId: string;
+  database: string;
+  status: string; // connecting/open/closed/error/degraded
+  message?: string;
+}
+
+// 连接配置。
+export interface SSHConfig {
+  enabled: boolean;
+  host: string;
+  port: number;
+  user: string;
+  authType: string; // password | key
+  privateKeyPath: string;
+  hasPassword: boolean;
+  hasPassphrase: boolean;
+}
+
+export interface ConnView {
+  id: string;
+  name: string;
+  group: string;
+  color: string; // red/orange/yellow/green/cyan/blue/purple/gray/''
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  sslMode: string;
+  sslCert: string;
+  sslKey: string;
+  sslRootCert: string;
+  ssh: SSHConfig;
+  poolSize: number;
+  connectTimeoutSecs: number;
+  queryTimeoutSecs: number;
+  savePassword: boolean;
+  hasCredential: boolean;
+  comment: string;
+  sortOrder: number;
+}
+
+export interface ConnInput {
+  id?: string;
+  name: string;
+  group: string;
+  color: string;
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password?: string;
+  sslMode: string;
+  sslCert?: string;
+  sslKey?: string;
+  sslRootCert?: string;
+  ssh: SSHConfig;
+  sshCredentials?: { password?: string; passphrase?: string };
+  poolSize: number;
+  connectTimeoutSecs: number;
+  queryTimeoutSecs: number;
+  savePassword: boolean;
+  comment?: string;
+}
+
+export interface DatabaseInfo {
+  name: string;
+  size?: string;
+}
+
+export interface TestResult {
+  success: boolean;
+  serverVersion?: string;
+  latencyMs: number;
+  error?: { message: string; kind: string; code?: string; hint?: string };
+}
+
+// 元数据。
+export interface TableInfo {
+  schema: string;
+  name: string;
+  type: string; // table/view/materialized_view/foreign_table/partitioned_table
+  comment?: string;
+}
+
+export interface ColumnInfo {
+  name: string;
+  dataType: string;
+  nullable: boolean;
+  default?: string;
+  comment?: string;
+  isPk?: boolean;
+}
+
+export interface IndexInfo {
+  name: string;
+  isUnique: boolean;
+  isPrimary: boolean;
+  columns: string[];
+  definition: string;
+  comment?: string;
+}
+
+export interface ConstraintInfo {
+  name: string;
+  type: string; // p/u/f/c/x
+  columns: string[];
+  foreignSchema?: string;
+  foreignTable?: string;
+  foreignColumns?: string[];
+  checkExpr?: string;
+  isDeferrable: boolean;
+}
+
+export interface SequenceInfo {
+  schema: string;
+  name: string;
+  dataType: string;
+  start: number;
+  increment: number;
+  comment?: string;
+}
+
+export interface FunctionInfo {
+  schema: string;
+  name: string;
+  args: string;
+  returns?: string;
+  kind: string;
+  language?: string;
+  definition?: string;
+  comment?: string;
+}
+
+export interface TriggerInfo {
+  name: string;
+  table: string;
+  timing: string;
+  events: string;
+  statement: string;
+  definition: string;
+  comment?: string;
+}
+
+export interface SearchObject {
+  type: string;
+  schema: string;
+  name: string;
+}
+
+// 会话。
+export interface SessionInfo {
+  id: string;
+  connId: string;
+  database: string;
+  connName: string;
+  color: string;
+  autoCommit: boolean;
+  inTx: boolean;
+  timeoutSecs?: number;
+}
+
+export interface ExecRequest {
+  sessionId: string;
+  sql: string;
+  maxRows?: number;
+  timeoutOverrideSecs?: number | null;
+}
+
+export interface ExecResultSummary {
+  statementCount: number;
+  durationMs: number;
+  errorCount: number;
+  statements?: StatementResult[];
+}
+
+export interface RiskItem {
+  stmtIndex: number;
+  kind: string;
+  target: string;
+  sql: string;
+}
+
+export interface RiskCheckResult {
+  safe: boolean;
+  risks?: RiskItem[];
+}
+
+export interface HistoryEntry {
+  id: number;
+  timestamp: number;
+  connName: string;
+  database?: string;
+  sql: string;
+  durationMs: number;
+  success: boolean;
+  errorMsg?: string;
+}
+
+// 网格。
+export interface GridFilter {
+  column: string;
+  op: string; // eq,ne,gt,lt,ge,le,like,in,isnull,notnull,between
+  value?: string;
+  value2?: string;
+}
+
+export interface BrowseRequest {
+  connId: string;
+  database: string;
+  schema: string;
+  table: string;
+  filters?: GridFilter[];
+  where?: string;
+  orderBy?: string;
+  offset: number;
+  limit: number;
+}
+
+export interface BrowseResult {
+  columns: ColumnDesc[];
+  rows: (string | null)[][];
+  total: number;
+  offset: number;
+  editable: boolean;
+  pkCols?: string[];
+}
+
+export interface RowKey {
+  values: Record<string, unknown>;
+}
+
+export interface RowUpdate {
+  key: RowKey;
+  column: string;
+  value: unknown;
+}
+
+export interface RowInsert {
+  values: Record<string, unknown>;
+}
+
+export interface UpdateRowsReport {
+  inserted: number;
+  updated: number;
+  deleted: number;
+  failedIndex: number;
+  failedOp: string;
+  failedError?: ErrorInfo;
+}
+
+export interface ValueCount {
+  value: string;
+  count: number;
+}
+
+// EXPLAIN。
+export interface ExplainNode {
+  nodeType: string;
+  relation?: string;
+  alias?: string;
+  actualTotalTimeMs?: number;
+  actualRows?: number;
+  actualLoops?: number;
+  planRows?: number;
+  planWidth?: number;
+  totalCost?: number;
+  actualStartupTimeMs?: number;
+  filter?: string;
+  indexCond?: string;
+  joinFilter?: string;
+  hashCond?: string;
+  sortKey?: string[];
+  sortMethod?: string;
+  sharedHitBlocks?: number;
+  sharedReadBlocks?: number;
+  selfTimeMs?: number;
+  rowDeviation?: number;
+  children?: ExplainNode[];
+}
+
+export interface ExplainRoot {
+  root: ExplainNode;
+  planningTimeMs?: number;
+  executionTimeMs?: number;
+  analyzed: boolean;
+  totalRootTimeMs: number;
+}
+
+// 导出/导入。
+export interface ExportOptions {
+  includeCreateTable: boolean;
+  batchRows: number;
+}
+
+export interface ExportRequest {
+  connId: string;
+  database: string;
+  schema?: string;
+  table?: string;
+  sql?: string;
+  targetTable?: string;
+  filePath: string;
+  options: ExportOptions;
+}
+
+export interface ImportReport {
+  total: number;
+  success: number;
+  failed: number;
+  durationMs: number;
+  hasError: boolean;
+  errStmtIdx: number;
+  errLine: number;
+  errMsg?: string;
+  errKind?: string;
+  errSqlSnippet?: string;
+}
+
+export interface ImportPreview {
+  statements: number;
+  samples: string[];
+}
+
+export interface ExportProgressEvent {
+  phase: string;
+  current: number;
+  total: number;
+  done: boolean;
+  error?: string;
+  connId: string;
+  database: string;
+}
+
+// 设置。
+export interface Settings {
+  theme: string; // light/dark/system
+  pageSize: number;
+  maxRows: number;
+  fontFamily: string;
+  fontSize: number;
+  showSystemSchemas: boolean;
+  dangerConfirm: boolean;
+  editorWordWrap: boolean;
+  checkUpdateOnStart: boolean;
+}
+
+// 草稿。
+export interface DraftTab {
+  id: string;
+  title: string;
+  connId?: string;
+  database?: string;
+  content: string;
+  active?: boolean;
+  order: number;
+}
