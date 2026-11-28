@@ -3,6 +3,7 @@
   // 浏览/排序/筛选（SQL 重查）、编辑暂存、提交回滚（F-G01~G08）。
   import { onMount } from 'svelte';
   import { t } from '../i18n/zh-cn';
+  import { tabStore } from '../stores/tabs.svelte';
   import { api, errText } from '../lib/api';
   import { appState, toast } from '../stores/app.svelte';
   import JsonViewer from './JsonViewer.svelte';
@@ -24,6 +25,12 @@
   let knownTotal = $state(-1);
   const pageSize = $derived(appState.settings.pageSize);
   const pages = $derived(knownTotal >= 0 ? Math.max(1, Math.ceil(knownTotal / pageSize)) : 1);
+
+  // 当前页快速筛选（客户端，Ctrl+F）与多选。
+  let quickFilter = $state('');
+  let quickInput: HTMLInputElement | undefined = $state();
+  let selectedRows = $state<Set<number>>(new Set());
+  let lastSelectedRow: number | null = null;
 
   // 筛选状态。
   let filters = $state<GridFilter[]>([]);
@@ -71,6 +78,8 @@
 
   async function load() {
     loading = true;
+    selectedRows = new Set();
+    lastSelectedRow = null;
     try {
       const res = await api.browseTable({
         connId: grid.connId,
@@ -84,7 +93,7 @@
         limit: pageSize,
         count: page === 0 || knownTotal < 0,
       });
-      browse = res;
+      browse = { ...res, rows: res.rows ?? [], columns: res.columns ?? [] };
       if (res.totalCounted && res.total >= 0) knownTotal = res.total;
     } catch (e) {
       toast('error', errText(e), 6000);
@@ -367,6 +376,17 @@
     toast('success', i.io.copied);
   }
 
+  // 打开导入/导出对话框（带当前筛选项）。
+  function openTransfer(direction: 'import' | 'export') {
+    window.dispatchEvent(new CustomEvent('pgpilot:open-transfer', {
+      detail: {
+        direction, format: 'csv',
+        connId: grid.connId, database: grid.database, schema: grid.schema, table: grid.table,
+        source: 'grid', filters: filters.slice(), where: customWhere.trim(), orderBy,
+      },
+    }));
+  }
+
   // ---- 值分布（F-R07）----
   async function showDistribution(colName: string) {
     try {
@@ -394,6 +414,124 @@
     };
   }
 
+  // ---- 多选 / 复制 / 粘贴（M8）----
+  function selectRow(idx: number, e: MouseEvent) {
+    if (e.shiftKey && lastSelectedRow !== null) {
+      const a = Math.min(lastSelectedRow, idx);
+      const b = Math.max(lastSelectedRow, idx);
+      const next = new Set(selectedRows);
+      for (let i = a; i <= b; i++) next.add(i);
+      selectedRows = next;
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      const next = new Set(selectedRows);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      selectedRows = next;
+      lastSelectedRow = idx;
+      return;
+    }
+    selectedRows = new Set([idx]);
+    lastSelectedRow = idx;
+  }
+
+  async function copySelectedRows() {
+    if (!browse) return;
+    const idxs = [...selectedRows].sort((a, b) => a - b).filter((i) => browse!.rows[i]);
+    if (!idxs.length) return;
+    const head = browse.columns.map((c) => c.name).join('\t');
+    const body = idxs
+      .map((i) => browse!.rows[i].map((v) => (v === null ? '' : v)).join('\t'))
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(head + '\n' + body);
+      toast('success', i.io.copied);
+    } catch {
+      toast('error', '复制失败');
+    }
+  }
+
+  function deleteSelectedRows() {
+    if (!editable || !browse) return;
+    const idxs = [...selectedRows].sort((a, b) => a - b);
+    if (!idxs.length) return;
+    if (!window.confirm(i.grid.deleteRowConfirm.replace('{n}', String(idxs.length)))) return;
+    for (const idx of idxs) {
+      if (pendingDeletes.some((d) => d.rowIdx === idx)) continue;
+      const key = rowKey(idx);
+      if (key) pendingDeletes.push({ key, rowIdx: idx });
+    }
+    selectedRows = new Set();
+  }
+
+  async function pasteFromClipboard() {
+    try {
+      const text = await navigator.clipboard.readText();
+      applyPastedText(text);
+    } catch {
+      toast('error', '无法读取剪贴板：请在表格内使用 Ctrl+V');
+    }
+  }
+
+  // 解析 Excel/TSV 文本为待插入行。首行若与列名匹配则按名称映射，否则按列序。
+  function applyPastedText(text: string) {
+    if (!editable || !browse || !text.trim()) return;
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+    if (!lines.length) return;
+    const sep = lines.some((l) => l.includes('\t')) ? '\t' : ',';
+    let rows = lines.map((l) => l.split(sep));
+    const cols = browse.columns;
+    let mapping = cols.map((_, idx) => idx);
+    const first = rows[0].map((s) => s.trim().toLowerCase());
+    const isHeader = first.length > 1 && first.every((h) => cols.some((c) => c.name.toLowerCase() === h));
+    if (isHeader) {
+      mapping = first.map((h) => cols.findIndex((c) => c.name.toLowerCase() === h));
+      rows = rows.slice(1);
+    }
+    if (!rows.length) {
+      toast('info', '没有可粘贴的数据行');
+      return;
+    }
+    if (rows.length > 5000) {
+      toast('info', '一次最多粘贴 5000 行，已截断');
+      rows = rows.slice(0, 5000);
+    }
+    for (const row of rows) {
+      const cells: Record<string, InsertCell> = {};
+      for (const c of cols) cells[c.name] = { value: null, touched: false };
+      row.forEach((val, i) => {
+        const ci = mapping[i];
+        if (ci === undefined || ci < 0) return;
+        cells[cols[ci].name] = { value: val === '' ? null : val, touched: true };
+      });
+      pendingInserts.push({ cells });
+    }
+    toast('success', `已追加 ${rows.length} 行待插入，检查后提交`);
+  }
+
+  function onPaste(e: ClipboardEvent) {
+    if (!editable || !browse) return;
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (!text.trim()) return;
+    e.preventDefault();
+    applyPastedText(text);
+  }
+
+  // Ctrl+F 聚焦当前页快速筛选（仅网格标签页）。
+  $effect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'f') return;
+      if (tabStore.activeId !== tab.id) return;
+      e.preventDefault();
+      quickInput?.focus();
+      quickInput?.select();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+
   // ---- 虚拟滚动：仅渲染可见行窗口（1000×50 性能要求）----
   const ROW_H = 26;
   let scrollTop = $state(0);
@@ -401,12 +539,21 @@
   let tableWrapEl: HTMLDivElement | undefined = $state();
 
   const OVERSCAN = 10;
+  // 快速筛选后的展示行（保留原始行号，供编辑/删除定位）。
+  const displayRows = $derived.by(() => {
+    if (!browse) return [] as { idx: number; row: (string | null)[] }[];
+    const kw = quickFilter.trim().toLowerCase();
+    const all = browse.rows.map((row, idx) => ({ idx, row }));
+    if (!kw) return all;
+    return all.filter(({ row }) => row.some((cell) => (cell ?? '').toLowerCase().includes(kw)));
+  });
+
   const startRow = $derived(Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN));
   const endRow = $derived(Math.min(
-    (browse?.rows.length ?? 0),
+    displayRows.length,
     Math.ceil((scrollTop + viewportH) / ROW_H) + OVERSCAN,
   ));
-  const totalBodyH = $derived((browse?.rows.length ?? 0) * ROW_H);
+  const totalBodyH = $derived(displayRows.length * ROW_H);
   const topSpacerH = $derived(startRow * ROW_H);
 
   function onScroll() {
@@ -439,8 +586,28 @@
     <span class="text-soft" style="font-weight: 600">{grid.schema}.{grid.table}</span>
     <span class="sep" />
     <button class="small" onclick={() => void load()} disabled={loading}>⟳ {i.grid.reload}</button>
+    <button class="small" onclick={() => openTransfer('import')} title={i.io.importData}>⤓ {i.io.csvImportShort}</button>
+    <button class="small" onclick={() => openTransfer('export')} title={i.io.exportData}>⤒ {i.io.csvExportShort}</button>
+    <input
+      class="quick-filter"
+      bind:this={quickInput}
+      bind:value={quickFilter}
+      placeholder={i.grid.quickFilter}
+      onkeydown={(e) => { if (e.key === 'Escape') quickFilter = ''; }}
+    />
+    {#if quickFilter}
+      <span class="text-soft" style="font-size:11px">
+        {i.grid.quickHits.replace('{n}', String(displayRows.length))}
+      </span>
+    {/if}
     {#if editable}
       <button class="small" onclick={addRow}>+ {i.grid.addRow}</button>
+      <button class="small" onclick={() => void pasteFromClipboard()} title="从 Excel/TSV 粘贴">{i.grid.paste}</button>
+      {#if selectedRows.size}
+        <button class="small" onclick={() => void copySelectedRows()}>{i.grid.copySelected}</button>
+        <button class="small" onclick={deleteSelectedRows}>{i.grid.deleteSelected.replace('{n}', String(selectedRows.size))}</button>
+        <button class="ghost small" onclick={() => (selectedRows = new Set())}>{i.grid.clearSelection}</button>
+      {/if}
       <span class="sep" />
       {#if pendingCount}
         <button class="primary small" onclick={() => void submitChanges()} disabled={submitting}>
@@ -520,7 +687,14 @@
     {#if loading && !browse}
       <div class="empty-state">{i.common.loading}</div>
     {:else if browse}
-      <div class="table-wrap" bind:this={tableWrapEl} onscroll={onScroll}>
+      <div
+        class="table-wrap"
+        bind:this={tableWrapEl}
+        onscroll={onScroll}
+        onpaste={onPaste}
+        tabindex="0"
+        onclick={(e) => (e.currentTarget as HTMLElement).focus()}
+      >
         <div class="virtual-inner" style="height:{totalBodyH}px; padding-top:{topSpacerH}px">
         <table class="meta-table grid-table">
           <thead>
@@ -540,14 +714,14 @@
             </tr>
           </thead>
           <tbody>
-            {#each browse.rows.slice(startRow, endRow) as row, vi}
-            {@const ri = startRow + vi}
+            {#each displayRows.slice(startRow, endRow) as { idx: ri, row }}
               <tr
                 class:deleted={isDeletedRow(ri)}
                 class:pending={pendingRowIdxs.has(ri)}
+                class:selected-row={selectedRows.has(ri)}
                 class:failed-row={failedCell?.row === ri || failedDelete === pendingDeletes.findIndex((d) => d.rowIdx === ri)}
               >
-                <td class="rownum">
+                <td class="rownum selectable" onclick={(e) => selectRow(ri, e)} title={i.grid.selectRow}>
                   {browse.offset + ri + 1}
                   {#if editable}
                     <div class="row-actions">
@@ -763,6 +937,22 @@
   td.failed-cell {
     outline: 2px solid var(--danger);
     outline-offset: -2px;
+  }
+  .quick-filter {
+    width: 170px;
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  .rownum.selectable {
+    cursor: pointer;
+    user-select: none;
+  }
+  tr.selected-row td {
+    background: var(--accent-soft);
+  }
+  tr.selected-row .rownum {
+    color: var(--accent);
+    font-weight: 600;
   }
   .filterbar {
     display: flex;

@@ -166,6 +166,8 @@ func (s *ExportService) Import(req ImportRequest) (*export.ImportReport, error) 
 
 // ExportProgressEvent 导出/导入进度事件。
 type ExportProgressEvent struct {
+	// Format 传输格式：sql / csv（旧客户端可忽略）。
+	Format   string `json:"format,omitempty"`
 	Phase    string `json:"phase"`
 	Current  int64  `json:"current"`
 	Total    int64  `json:"total"`

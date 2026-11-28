@@ -11,21 +11,27 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
- * OpenFileDialog 打开文件选择框（SQL 文件）。取消返回空串。
+ * OpenFileDialog 打开文件选择框。filters 为空时默认 SQL 文件。取消返回空串。
  * @param {string} title
+ * @param {$models.FileFilter[] | null} filters
  * @returns {$CancellablePromise<string>}
  */
-export function OpenFileDialog(title) {
-    return $Call.ByID(3650093798, title);
+export function OpenFileDialog(title, filters) {
+    return $Call.ByID(3650093798, title, filters);
 }
 
 /**
- * SaveFileDialog 保存文件选择框（导出路径）。取消返回空串。
+ * SaveFileDialog 保存文件选择框（导出路径）。filters 为空时默认 SQL 文件。取消返回空串。
  * @param {string} title
  * @param {string} defaultName
+ * @param {$models.FileFilter[] | null} filters
  * @returns {$CancellablePromise<string>}
  */
-export function SaveFileDialog(title, defaultName) {
-    return $Call.ByID(2983823823, title, defaultName);
+export function SaveFileDialog(title, defaultName, filters) {
+    return $Call.ByID(2983823823, title, defaultName, filters);
 }

@@ -1,5 +1,6 @@
 // PgPilot UI E2E：Playwright 驱动 headless Chromium 验证完整界面流程。
 import { chromium } from 'playwright';
+import fs from 'node:fs';
 
 const BASE = process.env.PGPILOT_E2E_BASE || 'http://127.0.0.1:8080';
 const CONN_NAME = `UI测试-${Date.now().toString(36)}`;
@@ -13,7 +14,8 @@ const run = async () => {
   console.log('== PgPilot UI E2E ==');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
-  page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 120)));
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  page.on('pageerror', (e) => console.log('  [pageerror]', e.message, '\n', (e.stack || '').split('\n').slice(0, 4).join('\n')));
   page.on('console', (m) => { if (m.type() === 'error') console.log('  [console]', m.text().slice(0, 150)); });
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -90,6 +92,37 @@ const run = async () => {
     const results = await page.locator('.results-panel').innerText();
     ok('执行结果渲染', results.includes('one') && results.includes('greeting'), results.slice(0, 120));
     ok('耗时统计显示', results.includes('耗时'), results.slice(0, 200));
+
+    // 结果选区复制（F-R03）
+    const firstCell = page.locator('.result-cell').first();
+    if ((await firstCell.count()) > 0) {
+      await firstCell.click();
+      await page.keyboard.press('Control+c');
+      await page.waitForTimeout(300);
+      const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+      ok('结果复制到剪贴板', clip.includes('1') || clip.includes('hello'), String(clip).slice(0, 60));
+    }
+    ok('结果 CSV 导出入口', (await page.locator('.result-meta button', { hasText: 'CSV' }).count()) >= 1);
+
+    // 选区多语句执行（F-E04）
+    await editor.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('SELECT 1 AS first_val; SELECT 2 AS second_val;');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(1500);
+    const multi = await page.locator('.results-panel').innerText();
+    ok('选区多语句全部执行', multi.includes('first_val') && multi.includes('second_val'), multi.slice(0, 220));
+
+    // 无选区、光标在末尾：只执行当前语句。
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('SELECT 111 AS only_first; SELECT 222 AS only_second;');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(1500);
+    const currentResult = await page.locator('.results-panel').innerText();
+    ok('当前语句执行', currentResult.includes('only_second') && !currentResult.includes('only_first'), currentResult.slice(0, 220));
   }
 
   // 8. 执行计划入口（F-R06）
@@ -139,7 +172,103 @@ const run = async () => {
   ok('全局搜索面板', (await page.locator('input[placeholder*="搜索"]').count()) >= 1);
   await page.keyboard.press('Escape');
 
-  // 11. 最终截图
+  // 11. CSV 导出/导入对话框（M8）
+  const uiTable = 'ui_csv_' + Date.now().toString(36);
+  if ((await editor.count()) > 0) {
+    await editor.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type(`CREATE TABLE public.${uiTable}(id int PRIMARY KEY, name text);`);
+    await page.waitForTimeout(300);
+    // 不依赖选区：光标在末尾，Ctrl+Enter 执行当前语句。
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(1200);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type(`INSERT INTO public.${uiTable} VALUES (1,'a'),(2,'b');`);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(1200);
+  }
+
+  const exportPath = '/tmp/pgpilot_ui_export.csv';
+  try { fs.unlinkSync(exportPath); } catch {}
+  await page.locator('.app-toolbar button', { hasText: '导出 SQL 文件' }).click();
+  await page.waitForTimeout(500);
+  await page.locator('.transfer-tabs button', { hasText: 'CSV 文件' }).click();
+  await page.waitForTimeout(200);
+  ok('CSV 导出对话框', (await page.locator('.transfer-dialog').count()) === 1);
+  const schemaInput = page.locator('.transfer-dialog input[placeholder="public"]');
+  if ((await schemaInput.count()) > 0) await schemaInput.fill('public');
+  const tableInput = page.locator('.transfer-dialog input[placeholder="请填写目标表"]');
+  if ((await tableInput.count()) > 0) await tableInput.fill(uiTable);
+  await page.locator('.transfer-dialog input[placeholder="选择保存路径…"]').fill(exportPath);
+  await page.locator('.dialog-foot button', { hasText: '导出 CSV' }).click();
+  await page.waitForTimeout(2000);
+  ok('CSV 导出文件生成', fs.existsSync(exportPath) && fs.readFileSync(exportPath, 'utf8').includes('id,name'));
+
+  const importPath = '/tmp/pgpilot_ui_import.csv';
+  fs.writeFileSync(importPath, 'id,name\n200,张三\n201,李四\n', 'utf8');
+  await page.locator('.app-toolbar button', { hasText: '导入 SQL 文件' }).click();
+  await page.waitForTimeout(500);
+  await page.locator('.transfer-tabs button', { hasText: 'CSV 文件' }).click();
+  await page.waitForTimeout(200);
+  const tableInput2 = page.locator('.transfer-dialog input[placeholder="请填写目标表"]');
+  if ((await tableInput2.count()) > 0) await tableInput2.fill(uiTable);
+  await page.locator('.transfer-dialog input[placeholder="选择 .csv 文件…"]').fill(importPath);
+  await page.locator('.transfer-dialog button', { hasText: '预览' }).click();
+  await page.waitForTimeout(1500);
+  ok('CSV 预览与列映射', (await page.locator('.mapping-row').count()) >= 2);
+  await page.locator('.dialog-foot button', { hasText: '导入 CSV' }).click();
+  await page.waitForTimeout(2500);
+  const reportText = await page.locator('.import-report').innerText().catch(() => '');
+  ok('CSV 导入报告', reportText.includes('成功') && reportText.includes('2'), reportText.slice(0, 160));
+  const closeTransfer = page.locator('.transfer-dialog .dialog-head button', { hasText: '✕' });
+  if ((await closeTransfer.count()) > 0) await closeTransfer.click();
+  await page.waitForTimeout(400);
+
+  // 12. 数据网格：快速筛选/多选/复制/粘贴
+  await page.keyboard.press('Control+p');
+  await page.waitForTimeout(400);
+  const qsInput = page.locator('input[placeholder*="搜索"]');
+  if ((await qsInput.count()) > 0) {
+    await qsInput.fill(uiTable);
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1800);
+  }
+  const gridOpen = (await page.locator('.grid-table').count()) >= 1;
+  ok('对象搜索打开数据网格', gridOpen);
+  if (gridOpen) {
+    const qf = page.locator('.quick-filter');
+    await qf.fill('1');
+    await page.waitForTimeout(350);
+    const gridText = await page.locator('.grid-panel').innerText();
+    ok('当前页快速筛选', gridText.includes('命中 2 行'), gridText.slice(0, 220));
+    await qf.fill('');
+    await page.waitForTimeout(250);
+
+    await page.locator('.grid-panel .rownum.selectable').first().click();
+    await page.waitForTimeout(200);
+    ok('行选择', (await page.locator('.grid-panel tr.selected-row').count()) === 1);
+    await page.locator('.grid-panel button', { hasText: '复制选中' }).click();
+    await page.waitForTimeout(300);
+    const clip2 = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+    ok('复制选中行 TSV', clip2.includes('id') && clip2.includes('\t'), String(clip2).slice(0, 80));
+
+    await page.evaluate(() => navigator.clipboard.writeText('id\tname\n300\tpasted'));
+    await page.locator('.grid-panel .table-wrap').click();
+    await page.keyboard.press('Control+v');
+    await page.waitForTimeout(600);
+    ok('粘贴为待插入行', (await page.locator('.grid-panel tr.inserting').count()) === 1);
+    const tabsBefore = await page.locator('.tab').count();
+    await page.locator('.tab.active .tab-close').click();
+    await page.waitForTimeout(500);
+    ok('未提交变更关闭保护', (await page.locator('.tab').count()) === tabsBefore);
+    const revert = page.locator('.grid-panel button', { hasText: '撤销变更' });
+    if ((await revert.count()) > 0) await revert.click();
+    await page.waitForTimeout(800);
+  }
+
+  // 13. 最终截图
   await page.screenshot({ path: '/tmp/pgpilot-ui.png', fullPage: false });
   console.log('  📸 截图: /tmp/pgpilot-ui.png');
 

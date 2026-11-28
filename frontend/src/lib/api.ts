@@ -5,11 +5,13 @@ import * as treeService from '../../bindings/github.com/pgpilot/pgpilot/internal
 import * as sessionService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/sessionservice';
 import * as historyService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/historyservice';
 import * as exportService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/exportservice';
+import * as csvService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/csvservice';
 import * as dialogService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/dialogservice';
 import * as appService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/app.js';
 import type {
-  BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, DatabaseInfo, DraftTab,
-  ExecRequest, ExecResultSummary, ExplainRoot, ExportRequest,
+  BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, CsvExportOptions,
+  CsvExportRequest, CsvImportOptions, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
+  DatabaseInfo, DraftTab, ExecRequest, ExecResultSummary, ExplainRoot, ExportRequest, FileFilter,
   GridFilter, HistoryEntry, ImportPreview, ImportReport, RiskCheckResult,
   SearchObject, SessionInfo, Settings, TestResult, ValueCount,
 } from './types';
@@ -130,10 +132,19 @@ export const api = {
   importSQL: (req: { connId: string; database: string; filePath: string; mode: string; preview?: boolean }): Promise<ImportReport> =>
     exportService.Import(req as never) as unknown as Promise<ImportReport>,
 
+  // CSV 导入导出
+  exportCSV: (req: CsvExportRequest): Promise<{ rows: number }> =>
+    csvService.ExportCSV(req as never) as unknown as Promise<{ rows: number }>,
+  previewCSV: (req: CsvPreviewRequest): Promise<CsvPreview> =>
+    csvService.PreviewCSV(req as never) as unknown as Promise<CsvPreview>,
+  importCSV: (req: CsvImportRequest): Promise<CsvImportReport> =>
+    csvService.ImportCSV(req as never) as unknown as Promise<CsvImportReport>,
+
   // 对话框
-  openFileDialog: (title: string): Promise<string> => dialogService.OpenFileDialog(title),
-  saveFileDialog: (title: string, defaultName: string): Promise<string> =>
-    dialogService.SaveFileDialog(title, defaultName),
+  openFileDialog: (title: string, filters: FileFilter[] = []): Promise<string> =>
+    dialogService.OpenFileDialog(title, filters as never) as unknown as Promise<string>,
+  saveFileDialog: (title: string, defaultName: string, filters: FileFilter[] = []): Promise<string> =>
+    dialogService.SaveFileDialog(title, defaultName, filters as never) as unknown as Promise<string>,
 
   // 应用
   settings: (): Promise<Settings> => appService.GetSettings() as unknown as Promise<Settings>,

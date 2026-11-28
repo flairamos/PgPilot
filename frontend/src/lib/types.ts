@@ -351,6 +351,115 @@ export interface ExplainRoot {
   totalRootTimeMs: number;
 }
 
+// 导入/导出对话框预设（由树/网格/结果面板发起）。
+export interface TransferPreset {
+  direction: 'import' | 'export';
+  format: 'sql' | 'csv';
+  connId?: string;
+  database?: string;
+  schema?: string;
+  table?: string;
+  source?: 'table' | 'grid' | 'result' | 'query';
+  sql?: string;
+  filters?: GridFilter[];
+  where?: string;
+  orderBy?: string;
+}
+
+// 文件对话框过滤器。
+export interface FileFilter {
+  name: string;
+  pattern: string;
+}
+
+// CSV 导出。
+export interface CsvExportOptions {
+  delimiter: string;
+  header: boolean;
+  bom: boolean;
+  nullText: string;
+  formulaSafe: boolean;
+}
+
+export interface CsvExportRequest {
+  connId: string;
+  database: string;
+  schema?: string;
+  table?: string;
+  sql?: string;
+  filters?: GridFilter[];
+  where?: string;
+  orderBy?: string;
+  filePath: string;
+  options: CsvExportOptions;
+}
+
+// CSV 导入。
+export interface CsvColumnMapping {
+  csvHeader?: string;
+  csvIndex: number;
+  column: string;
+}
+
+export interface CsvImportOptions {
+  delimiter: string;
+  header: boolean;
+  encoding: string;
+  emptyAsNull: boolean;
+  batchSize: number;
+  mode: string;
+  columns?: CsvColumnMapping[];
+  lazyQuotes?: boolean;
+}
+
+export interface CsvImportRequest {
+  connId: string;
+  database: string;
+  schema: string;
+  table: string;
+  filePath: string;
+  options: CsvImportOptions;
+}
+
+export interface CsvPreviewRequest {
+  connId: string;
+  database: string;
+  schema: string;
+  table: string;
+  filePath: string;
+  header: boolean;
+  encoding?: string;
+  delimiter?: string;
+  lazyQuotes?: boolean;
+}
+
+export interface CsvPreview {
+  encoding: string;
+  delimiter: string;
+  headers: string[];
+  samples: string[][];
+  rowsRead: number;
+  sizeBytes: number;
+  columns: ColumnInfo[];
+}
+
+export interface CsvRowError {
+  row: number;
+  line?: number;
+  column?: string;
+  message: string;
+  code?: string;
+}
+
+export interface CsvImportReport {
+  total: number;
+  success: number;
+  failed: number;
+  durationMs: number;
+  hasError: boolean;
+  errors?: CsvRowError[];
+}
+
 // 导出/导入。
 export interface ExportOptions {
   includeCreateTable: boolean;

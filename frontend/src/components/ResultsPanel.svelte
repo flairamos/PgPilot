@@ -34,16 +34,110 @@
   let explainOpen = $state(false);
   let explainText = $state(false);
 
+  // 结果集矩形选区（F-R03）：gi 为结果组内下标。
+  interface CellSelection { gi: number; r0: number; c0: number; r1: number; c1: number }
+  let sel = $state<CellSelection | null>(null);
+  let selAnchor = $state<{ gi: number; row: number; col: number } | null>(null);
+
+  function selectCell(gi: number, row: number, col: number, e: MouseEvent) {
+    if (e.shiftKey && selAnchor && selAnchor.gi === gi) {
+      sel = {
+        gi,
+        r0: Math.min(selAnchor.row, row),
+        r1: Math.max(selAnchor.row, row),
+        c0: Math.min(selAnchor.col, col),
+        c1: Math.max(selAnchor.col, col),
+      };
+      return;
+    }
+    selAnchor = { gi, row, col };
+    sel = { gi, r0: row, r1: row, c0: col, c1: col };
+  }
+
+  function selectRow(gi: number, row: number, st: StatementResult) {
+    sel = { gi, r0: row, r1: row, c0: 0, c1: Math.max(0, (st.columns ?? []).length - 1) };
+    selAnchor = { gi, row, col: 0 };
+  }
+
+  function selectColumn(gi: number, col: number, st: StatementResult) {
+    sel = { gi, r0: 0, r1: Math.max(0, st.rowCount - 1), c0: col, c1: col };
+    selAnchor = { gi, row: 0, col };
+  }
+
+  function inSel(gi: number, row: number, col: number): boolean {
+    const s = sel;
+    return !!s && s.gi === gi && row >= s.r0 && row <= s.r1 && col >= s.c0 && col <= s.c1;
+  }
+
+  function selRange(st: StatementResult, gi: number): { r0: number; r1: number; c0: number; c1: number } {
+    const cols = (st.columns ?? []).length;
+    const rows = Math.max(0, st.rowCount);
+    const s = sel;
+    if (!s || s.gi !== gi) return { r0: 0, r1: rows - 1, c0: 0, c1: cols - 1 };
+    return {
+      r0: Math.max(0, Math.min(s.r0, rows - 1)),
+      r1: Math.max(0, Math.min(s.r1, rows - 1)),
+      c0: Math.max(0, Math.min(s.c0, cols - 1)),
+      c1: Math.max(0, Math.min(s.c1, cols - 1)),
+    };
+  }
+
+  function selectedRecords(st: StatementResult, gi: number): (string | null)[][] {
+    const { r0, r1, c0, c1 } = selRange(st, gi);
+    const out: (string | null)[][] = [];
+    for (let r = r0; r <= r1; r++) {
+      const row = (st.rows ?? [])[r];
+      if (!row) continue;
+      out.push(row.slice(c0, c1 + 1));
+    }
+    return out;
+  }
+
+  async function copySelectionTSV(st: StatementResult, gi: number, withHeader: boolean) {
+    const { c0, c1 } = selRange(st, gi);
+    const cols = (st.columns ?? []).slice(c0, c1 + 1).map((c) => c.name);
+    const records = selectedRecords(st, gi);
+    const lines: string[] = [];
+    if (withHeader) lines.push(cols.join('\t'));
+    for (const row of records) {
+      lines.push(row.map((v) => (v === null ? '' : v)).join('\t'));
+    }
+    await copyText(lines.join('\n'));
+  }
+
+  async function copySelectionJSON(st: StatementResult, gi: number) {
+    const { c0 } = selRange(st, gi);
+    const cols = (st.columns ?? []).slice(c0, c0 + (selRange(st, gi).c1 - c0 + 1));
+    const records = selectedRecords(st, gi);
+    const objs = records.map((row) => {
+      const o: Record<string, string | null> = {};
+      cols.forEach((c, i) => (o[c.name] = row[i] ?? null));
+      return o;
+    });
+    await copyText(JSON.stringify(objs, null, 2));
+  }
+
+  async function copySelectionInsert(st: StatementResult, gi: number) {
+    const { c0, c1 } = selRange(st, gi);
+    const cols = (st.columns ?? []).slice(c0, c1 + 1);
+    const records = selectedRecords(st, gi);
+    await copyText(rowsToInsert(cols, records));
+  }
+
   const currentGroup = $derived(groups[activeGroup] ?? []);
-  const hasRows = (st: StatementResult) => st.columns.length > 0;
+  const hasRows = (st: StatementResult) => (st.columns ?? []).length > 0;
 
   function typeBadge(t: string): string {
     return t === 'SELECT' ? 'select' : t === 'DML' ? 'dml' : t === 'DDL' ? 'ddl' : '';
   }
 
-  function rowsToInsert(st: StatementResult, table = 'my_table'): string {
-    const colList = st.columns.map((c) => `"${c.name}"`).join(', ');
-    return st.rows
+  function rowsToInsert(
+    cols: { name: string }[],
+    rows: (string | null)[][],
+    table = 'my_table',
+  ): string {
+    const colList = cols.map((c) => `"${c.name}"`).join(', ');
+    return rows
       .map((r) => {
         const vals = r
           .map((v) => (v === null ? 'NULL' : `'${(v as string).replace(/'/g, "''")}'`))
@@ -62,21 +156,19 @@
     }
   }
 
-  function cellMenu(e: MouseEvent, st: StatementResult, rowIdx: number, colIdx: number) {
+  function cellMenu(e: MouseEvent, st: StatementResult, gi: number, rowIdx: number, colIdx: number) {
     e.preventDefault();
-    const col = st.columns[colIdx];
-    const value = st.rows[rowIdx][colIdx];
+    if (!inSel(gi, rowIdx, colIdx)) selectCell(gi, rowIdx, colIdx, e);
+    const col = (st.columns ?? [])[colIdx];
+    const value = (st.rows ?? [])[rowIdx]?.[colIdx] ?? null;
     ctxMenu = {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: i.io.copyTsv, action: () => void copyText(value ?? 'NULL') },
-        {
-          label: i.io.copyJson,
-          action: () =>
-            void copyText(JSON.stringify({ [col.name]: value === null ? null : value }, null, 2)),
-        },
-        { label: i.io.copyInsert, action: () => void copyText(rowsToInsert(st)) },
+        { label: i.io.copyTsv, action: () => void copySelectionTSV(st, gi, false) },
+        { label: '复制选区（含表头）', action: () => void copySelectionTSV(st, gi, true) },
+        { label: i.io.copyJson, action: () => void copySelectionJSON(st, gi) },
+        { label: i.io.copyInsert, action: () => void copySelectionInsert(st, gi) },
         { sep: true, label: '' },
         { label: i.grid.valueDistribution, action: () => void loadDistribution(st, col.name) },
         {
@@ -127,6 +219,19 @@
     }
   }
 
+  function exportResultCSV(st: StatementResult) {
+    if (!connId || !database) {
+      toast('error', '结果缺少连接上下文');
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('pgpilot:open-transfer', {
+      detail: {
+        direction: 'export', format: 'csv',
+        connId, database, source: 'result', sql: st.sql,
+      },
+    }));
+  }
+
   function gotoError(st: StatementResult) {
     if (st.error?.line && onGotoError) {
       onGotoError(st.error.line);
@@ -156,6 +261,8 @@
     void activeGroup;
     void currentGroup;
     rPages = {};
+    sel = null;
+    selAnchor = null;
   });
 </script>
 
@@ -200,8 +307,19 @@
                 onclick={() => setPage(gi, st.rowCount, pageOf(gi, st.rowCount) + 1)}>▶</button>
             </span>
           {/if}
+          {#if hasRows(st)}
+            <button
+              class="ghost small"
+              title="复制全部结果（含表头）"
+              onclick={() => {
+                sel = { gi, r0: 0, r1: st.rowCount - 1, c0: 0, c1: (st.columns ?? []).length - 1 };
+                void copySelectionTSV(st, gi, true);
+              }}>复制</button>
+          {/if}
           {#if st.error}
             <span class="badge err">{i.editor.error} [{st.error.kind}]</span>
+          {:else if st.type === 'SELECT' && (st.columns ?? []).length > 0}
+            <button class="ghost small" title={i.io.csvExportTitle} onclick={() => exportResultCSV(st)}>CSV</button>
           {/if}
           <span class="stmt-sql mono" title={st.sql}>{st.sql.slice(0, 80)}</span>
         </div>
@@ -219,14 +337,24 @@
           </div>
         {:else if hasRows(st)}
           {@const pg = pageOf(gi, st.rowCount)}
-          {@const rowsPage = st.rows.slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE)}
-          <div class="result-table-wrap">
+          {@const rowsPage = (st.rows ?? []).slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE)}
+          <div
+            class="result-table-wrap"
+            tabindex="0"
+            onclick={(e) => (e.currentTarget as HTMLElement).focus()}
+            onkeydown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+                e.preventDefault();
+                void copySelectionTSV(st, gi, false);
+              }
+            }}
+          >
             <table class="meta-table result-table" data-rtable={gi}>
               <thead>
                 <tr>
                   <th class="rownum">#</th>
-                  {#each st.columns as c (c.name)}
-                    <th>
+                  {#each st.columns ?? [] as c, ci (c.name)}
+                    <th class="selectable" onclick={() => selectColumn(gi, ci, st)}>
                       {c.name}
                       <span class="col-type">{c.dataType}</span>
                     </th>
@@ -237,11 +365,13 @@
                 {#each rowsPage as row, rvi}
                 {@const ri = pg * PAGE_SIZE + rvi}
                   <tr>
-                    <td class="rownum text-faint">{ri + 1}</td>
+                    <td class="rownum text-faint selectable" onclick={() => selectRow(gi, ri, st)}>{ri + 1}</td>
                     {#each row as cell, ci}
                       <td
                         class="result-cell"
-                        oncontextmenu={(e) => cellMenu(e, st, ri, ci)}
+                        class:selected-cell={inSel(gi, ri, ci)}
+                        onclick={(e) => selectCell(gi, ri, ci, e)}
+                        oncontextmenu={(e) => cellMenu(e, st, gi, ri, ci)}
                         ondblclick={() => cell !== null && openViewer(cell)}
                       >
                         {#if cell === null}
@@ -371,6 +501,16 @@
     text-align: right;
     font-size: 10.5px;
     user-select: none;
+  }
+  .selectable {
+    cursor: pointer;
+  }
+  .result-cell.selected-cell {
+    background: var(--accent-soft);
+  }
+  .result-table-wrap:focus {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
   }
   .result-cell {
     cursor: default;

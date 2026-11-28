@@ -14,6 +14,7 @@
   const i = $derived(t());
 
   let editorRefs = new Map<string, EditorApi>();
+  let sqlEditorRef: any = $state();
   let showHistory = $state(false);
   let resultsRef: { runExplain(sql: string, analyze: boolean): Promise<void> } | undefined = $state();
   let explainAnalyze = $state(true);
@@ -246,6 +247,16 @@
   });
 
   const active = $derived(activeTab());
+
+  // 注册当前 SQL 编辑器的命令面（选区/光标/跳转/插入），供执行与格式化使用。
+  $effect(() => {
+    const id = active?.id;
+    if (!id || !sqlEditorRef) return;
+    editorRefs.set(id, sqlEditorRef as EditorApi);
+    return () => {
+      editorRefs.delete(id);
+    };
+  });
 </script>
 
 <div class="editor-area">
@@ -345,6 +356,7 @@
         <div class="editor-top" style="height: {appState.layout.editorHeightRatio * 100}%">
           {#key active.id}
             <SqlEditor
+              bind:this={sqlEditorRef}
               tab={active}
               onRun={(selOnly) => void runSql(active, selOnly ? 'selection' : appState.settings.execScope === 'all' ? 'all' : 'current')}
               onFormat={() => void doFormat(active)}

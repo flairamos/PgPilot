@@ -12,12 +12,13 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import QuickSearch from './components/QuickSearch.svelte';
   import TransferDialog from './components/TransferDialog.svelte';
+  import type { TransferPreset } from './lib/types';
 
   const i = $derived(t());
 
   let showSettings = $state(false);
   let showSearch = $state(false);
-  let transferMode = $state<'export' | 'import' | null>(null);
+  let transferPreset = $state<TransferPreset | null>(null);
   let leftCollapsed = $state(false);
 
   // 新建查询按钮（无上下文时提示）。
@@ -36,8 +37,15 @@
   // 全局事件：快捷键打开对象搜索。
   $effect(() => {
     const openSearch = () => (showSearch = true);
+    const openTransfer = (ev: Event) => {
+      transferPreset = (ev as CustomEvent).detail as TransferPreset;
+    };
     window.addEventListener('pgpilot:open-search', openSearch);
-    return () => window.removeEventListener('pgpilot:open-search', openSearch);
+    window.addEventListener('pgpilot:open-transfer', openTransfer);
+    return () => {
+      window.removeEventListener('pgpilot:open-search', openSearch);
+      window.removeEventListener('pgpilot:open-transfer', openTransfer);
+    };
   });
 
   // 拖拽主分隔条。
@@ -62,8 +70,8 @@
     <span class="logo">🐘 {i.appName}</span>
     <button class="ghost small" onclick={() => void newTabAnywhere()} title="Ctrl+T">＋ {i.editor.newTab}</button>
     <span class="sep" />
-    <button class="ghost small" onclick={() => (transferMode = 'import')}>{i.io.importTitle}</button>
-    <button class="ghost small" onclick={() => (transferMode = 'export')}>{i.io.exportTitle}</button>
+    <button class="ghost small" onclick={() => (transferPreset = { direction: 'import', format: 'sql' })}>{i.io.importTitle}</button>
+    <button class="ghost small" onclick={() => (transferPreset = { direction: 'export', format: 'sql' })}>{i.io.exportTitle}</button>
     <span style="flex: 1" />
     <button class="ghost small" title="Ctrl+Shift+P" onclick={() => (showSearch = true)}>🔍 {i.quickSearch.placeholder.split('（')[0]}</button>
     <button class="ghost small" title="设置" onclick={() => (showSettings = true)}>⚙</button>
@@ -116,8 +124,8 @@
   {#if showSearch}
     <QuickSearch onClose={() => (showSearch = false)} />
   {/if}
-  {#if transferMode}
-    <TransferDialog mode={transferMode} onClose={() => (transferMode = null)} />
+  {#if transferPreset}
+    <TransferDialog preset={transferPreset} onClose={() => (transferPreset = null)} />
   {/if}
 </div>
 

@@ -383,6 +383,11 @@
       items.push({ label: i.tree.genInsert, action: () => void genSQL(n, 'insert') });
       items.push({ label: i.tree.genUpdate, action: () => void genSQL(n, 'update') });
       items.push({ label: i.tree.genDelete, action: () => void genSQL(n, 'delete') });
+      items.push({ sep: true, label: '' });
+      items.push({ label: i.io.exportData, action: () => openTransfer(n, 'export') });
+      if (n.objType === 'table' || n.objType === 'partitioned_table') {
+        items.push({ label: i.io.importData, action: () => openTransfer(n, 'import') });
+      }
     }
     if (n.kind === 'leaf' && n.funcInfo) {
       items.unshift({ label: i.tree.ddl, action: () => createDetailTab(n.connId!, n.database!, n.schema!, n.funcInfo!.name, n.objType ?? 'function') });
@@ -397,6 +402,17 @@
     if (await openDatabase(n.connId!, n.database!)) {
       await createSqlTab(n.connId!, n.database!);
     }
+  }
+
+  // 打开导入/导出对话框（表上下文）。
+  function openTransfer(n: TreeNode, direction: 'import' | 'export') {
+    window.dispatchEvent(new CustomEvent('pgpilot:open-transfer', {
+      detail: {
+        direction, format: 'csv',
+        connId: n.connId, database: n.database, schema: n.schema, table: n.table,
+        source: 'table',
+      },
+    }));
   }
 
   async function genSQL(n: TreeNode, kind: string) {

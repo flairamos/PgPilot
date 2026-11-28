@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """PgPilot E2E：经 Wails server HTTP 绑定层驱动全部服务（与前端同一条 IPC 路径）。"""
+import csv
 import json
 import os
 import subprocess
@@ -283,11 +284,122 @@ def main():
                [{"connId": conn_id, "database": "postgres", "filePath": exp_path, "mode": "per"}])
     check("Import 逐语句报告失败数", isinstance(imp, dict) and imp.get("failed", 0) >= 1 and imp.get("hasError") is True, str(imp)[:200])
 
+    # ---- CSV 导出/预览/导入 ----
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql":
+           "DROP TABLE IF EXISTS e2e_csv; CREATE TABLE e2e_csv(id int PRIMARY KEY, name text, note text); "
+           "INSERT INTO e2e_csv VALUES (1,'a','x'),(2,'b',NULL);", "maxRows": 10}])
+
+    csv_path = "/tmp/pgpilot_e2e.csv"
+    csv_exp = call("csvservice", "ExportCSV", mid("csvservice", "ExportCSV"),
+                   [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                     "filePath": csv_path,
+                     "options": {"delimiter": ",", "header": True, "bom": True,
+                                 "nullText": "NULL", "formulaSafe": False}}])
+    check("CSV 导出成功", isinstance(csv_exp, dict) and csv_exp.get("rows") == 2, str(csv_exp))
+    raw = open(csv_path, "rb").read()
+    text = raw.decode("utf-8-sig")
+    check("CSV 导出 BOM", raw.startswith(b"\xef\xbb\xbf"), repr(raw[:8]))
+    check("CSV 导出表头与 NULL", "id,name,note" in text and "NULL" in text, text[:200])
+
+    import_path = "/tmp/pgpilot_e2e_import.csv"
+    with open(import_path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "name", "note"])
+        w.writerow([10, "张三", "hello"])
+        w.writerow([11, "李,四", "line1\nline2"])
+
+    pv_csv = call("csvservice", "PreviewCSV", mid("csvservice", "PreviewCSV"),
+                  [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                    "filePath": import_path, "header": True}])
+    check("CSV 预览编码/分隔符", pv_csv.get("encoding") == "utf-8" and pv_csv.get("delimiter") == ",", str(pv_csv)[:200])
+    check("CSV 预览表头/目标列",
+          pv_csv.get("headers") == ["id", "name", "note"] and any(c.get("name") == "name" for c in pv_csv.get("columns", [])),
+          str(pv_csv)[:200])
+
+    imp_csv = call("csvservice", "ImportCSV", mid("csvservice", "ImportCSV"),
+                   [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                     "filePath": import_path,
+                     "options": {"delimiter": ",", "header": True, "encoding": "utf-8",
+                                 "emptyAsNull": True, "batchSize": 100, "mode": "single",
+                                 "columns": [
+                                     {"csvHeader": "id", "csvIndex": 0, "column": "id"},
+                                     {"csvHeader": "name", "csvIndex": 1, "column": "name"},
+                                     {"csvHeader": "note", "csvIndex": 2, "column": "note"},
+                                 ]}}])
+    check("CSV 导入成功", imp_csv.get("success") == 2 and imp_csv.get("failed") == 0, str(imp_csv)[:200])
+
+    br_csv = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+                  [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                    "filters": [{"column": "id", "op": "ge", "value": "10"}], "offset": 0, "limit": 100}])
+    check("CSV 导入后行数", br_csv.get("total") == 2, str(br_csv)[:200])
+
+    # 单事务模式：类型错误整体回滚。
+    bad_path = "/tmp/pgpilot_e2e_bad.csv"
+    with open(bad_path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "name"])
+        w.writerow(["not-an-int", "x"])
+    bad = call("csvservice", "ImportCSV", mid("csvservice", "ImportCSV"),
+               [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                 "filePath": bad_path,
+                 "options": {"delimiter": ",", "header": True, "encoding": "utf-8",
+                             "emptyAsNull": True, "batchSize": 100, "mode": "single"}}])
+    check("CSV 单事务错误回滚", bad.get("success") == 0 and bad.get("failed") == 1 and bad.get("hasError") is True,
+          str(bad)[:200])
+    br_csv = call("sessionservice", "BrowseTable", mid("sessionservice", "BrowseTable"),
+                  [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                    "filters": [{"column": "id", "op": "ge", "value": "10"}], "offset": 0, "limit": 100}])
+    check("CSV 失败不落库", br_csv.get("total") == 2, str(br_csv)[:150])
+
+    # 批模式：坏行跳过，好行保留。
+    batch_path = "/tmp/pgpilot_e2e_batch.csv"
+    with open(batch_path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "name"])
+        w.writerow([20, "ok"])
+        w.writerow(["bad", "nope"])
+        w.writerow([21, "ok2"])
+    batch = call("csvservice", "ImportCSV", mid("csvservice", "ImportCSV"),
+                 [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                   "filePath": batch_path,
+                   "options": {"delimiter": ",", "header": True, "encoding": "utf-8",
+                               "emptyAsNull": True, "batchSize": 1, "mode": "batch"}}])
+    check("CSV 批模式继续执行", batch.get("success") == 2 and batch.get("failed") == 1 and batch.get("hasError") is True,
+          str(batch)[:200])
+
+    # GBK 编码自动探测。
+    gbk_path = "/tmp/pgpilot_e2e_gbk.csv"
+    with open(gbk_path, "wb") as f:
+        f.write("id,name\n30,中文\n".encode("gbk"))
+    pv_gbk = call("csvservice", "PreviewCSV", mid("csvservice", "PreviewCSV"),
+                  [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                    "filePath": gbk_path, "header": True}])
+    check("CSV GBK 自动探测", pv_gbk.get("encoding") == "gbk", str(pv_gbk)[:120])
+    imp_gbk = call("csvservice", "ImportCSV", mid("csvservice", "ImportCSV"),
+                   [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_csv",
+                     "filePath": gbk_path,
+                     "options": {"delimiter": ",", "header": True, "encoding": "auto",
+                                 "emptyAsNull": True, "batchSize": 100, "mode": "single"}}])
+    check("CSV GBK 导入", imp_gbk.get("success") == 1, str(imp_gbk)[:160])
+
+    # 查询结果导出。
+    q_path = "/tmp/pgpilot_e2e_query.csv"
+    q_exp = call("csvservice", "ExportCSV", mid("csvservice", "ExportCSV"),
+                 [{"connId": conn_id, "database": "postgres",
+                   "sql": "SELECT id, name FROM e2e_csv WHERE id < 30 ORDER BY id",
+                   "filePath": q_path,
+                   "options": {"delimiter": ",", "header": True, "bom": False,
+                               "nullText": "", "formulaSafe": False}}])
+    check("CSV 查询导出", isinstance(q_exp, dict) and q_exp.get("rows", 0) >= 4, str(q_exp))
+    q_text = open(q_path, encoding="utf-8").read()
+    check("CSV 查询导出表头", q_text.startswith("id,name"), q_text[:80])
+
     # 剪贴板族（前端能力，此处验证数据 API 已覆盖）
 
     # ---- 清理 ----
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
-         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk;", "maxRows": 10}])
+         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv;", "maxRows": 10}])
     call("sessionservice", "CloseSession", mid("sessionservice", "CloseSession"), [sid])
     call("connectionservice", "Disconnect", mid("connectionservice", "Disconnect"), [conn_id])
     call("connectionservice", "Delete", mid("connectionservice", "Delete"), [conn_id, True])

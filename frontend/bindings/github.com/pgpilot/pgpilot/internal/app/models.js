@@ -7,6 +7,9 @@
 import * as connmgr$0 from "../connmgr/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as csvio$0 from "../csvio/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as driver$0 from "../driver/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -37,6 +40,52 @@ import * as export$0 from "../export/models.js";
  * @property {boolean} totalCounted - TotalCounted 本次是否执行了 COUNT（false 时 Total 为 -1，前端沿用上次值）。
  * @property {boolean} editable
  * @property {string[] | null} [pkCols]
+ */
+
+/**
+ * CSVExportRequest CSV 导出请求。Table 非空时按表/筛选导出；否则导出 SQL 查询结果。
+ * @typedef {Object} CSVExportRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} [schema]
+ * @property {string} [table]
+ * @property {string} [sql]
+ * @property {GridFilter[] | null} [filters]
+ * @property {string} [where]
+ * @property {string} [orderBy]
+ * @property {string} filePath
+ * @property {csvio$0.ExportOptions} options
+ */
+
+/**
+ * CSVExportResult 导出结果。
+ * @typedef {Object} CSVExportResult
+ * @property {number} rows
+ */
+
+/**
+ * CSVImportRequest CSV 导入请求。
+ * @typedef {Object} CSVImportRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} schema
+ * @property {string} table
+ * @property {string} filePath
+ * @property {csvio$0.ImportOptions} options
+ */
+
+/**
+ * CSVPreviewRequest CSV 预览请求。
+ * @typedef {Object} CSVPreviewRequest
+ * @property {string} connId
+ * @property {string} database
+ * @property {string} schema
+ * @property {string} table
+ * @property {string} filePath
+ * @property {boolean} header
+ * @property {string} [encoding]
+ * @property {string} [delimiter]
+ * @property {boolean} [lazyQuotes]
  */
 
 /**
@@ -139,6 +188,13 @@ import * as export$0 from "../export/models.js";
  * @property {string} [targetTable] - INSERT 目标表名（查询导出时）
  * @property {string} filePath
  * @property {export$0.Options} options
+ */
+
+/**
+ * FileFilter 文件对话框过滤器。
+ * @typedef {Object} FileFilter
+ * @property {string} name
+ * @property {string} pattern - 如 *.csv
  */
 
 /**

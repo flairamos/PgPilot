@@ -52,6 +52,7 @@ func main() {
 			application.NewService(app.NewSessionService(core)),
 			application.NewService(app.NewHistoryService(core)),
 			application.NewService(app.NewExportService(core)),
+			application.NewService(app.NewCSVService(core)),
 			application.NewService(app.NewDialogService(core)),
 		},
 		Assets: application.AssetOptions{

@@ -18,30 +18,42 @@ type DialogService struct {
 // NewDialogService 创建服务。
 func NewDialogService(a *App) *DialogService { return &DialogService{a: a} }
 
-// OpenFileDialog 打开文件选择框（SQL 文件）。取消返回空串。
-func (s *DialogService) OpenFileDialog(title string) (string, error) {
-	app := s.a.appInstance()
-	if app == nil {
-		return "", errors.New("application not ready")
-	}
-	return app.Dialog.OpenFile().
-		CanChooseFiles(true).
-		CanChooseDirectories(false).
-		AddFilter("SQL 文件", "*.sql").
-		SetTitle(title).
-		PromptForSingleSelection()
+// FileFilter 文件对话框过滤器。
+type FileFilter struct {
+	Name    string `json:"name"`
+	Pattern string `json:"pattern"` // 如 *.csv
 }
 
-// SaveFileDialog 保存文件选择框（导出路径）。取消返回空串。
-func (s *DialogService) SaveFileDialog(title, defaultName string) (string, error) {
+// OpenFileDialog 打开文件选择框。filters 为空时默认 SQL 文件。取消返回空串。
+func (s *DialogService) OpenFileDialog(title string, filters []FileFilter) (string, error) {
 	app := s.a.appInstance()
 	if app == nil {
 		return "", errors.New("application not ready")
 	}
-	return app.Dialog.SaveFile().
-		AddFilter("SQL 文件", "*.sql").
-		SetMessage(title + "\n" + defaultName).
-		PromptForSingleSelection()
+	dialog := app.Dialog.OpenFile().CanChooseFiles(true).CanChooseDirectories(false).SetTitle(title)
+	if len(filters) == 0 {
+		dialog = dialog.AddFilter("SQL 文件", "*.sql")
+	}
+	for _, f := range filters {
+		dialog = dialog.AddFilter(f.Name, f.Pattern)
+	}
+	return dialog.PromptForSingleSelection()
+}
+
+// SaveFileDialog 保存文件选择框（导出路径）。filters 为空时默认 SQL 文件。取消返回空串。
+func (s *DialogService) SaveFileDialog(title, defaultName string, filters []FileFilter) (string, error) {
+	app := s.a.appInstance()
+	if app == nil {
+		return "", errors.New("application not ready")
+	}
+	dialog := app.Dialog.SaveFile().SetMessage(title + "\n" + defaultName)
+	if len(filters) == 0 {
+		dialog = dialog.AddFilter("SQL 文件", "*.sql")
+	}
+	for _, f := range filters {
+		dialog = dialog.AddFilter(f.Name, f.Pattern)
+	}
+	return dialog.PromptForSingleSelection()
 }
 
 // connKeyOf 构造连接键。

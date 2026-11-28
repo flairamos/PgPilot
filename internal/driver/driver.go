@@ -78,6 +78,9 @@ type Session interface {
 	// 结果中 Truncated=true。onStatement 在每条语句完成后被回调（可为 nil），
 	// 用于前端增量推送结果。
 	Exec(ctx context.Context, sql string, maxRows int, onStatement func(StatementResult)) (*ExecResult, error)
+	// ExecArgs 执行单条参数化语句（INSERT/UPDATE/DELETE/DDL），返回影响行数。
+	// 不切分多语句；事务由调用方通过 BEGIN/COMMIT 或 SetAutoCommit 控制。
+	ExecArgs(ctx context.Context, sql string, args []any) (*StatementResult, error)
 	// Cancel 请求取消当前正在执行的语句。
 	// 实现为 context 取消 + 服务端 pg_cancel_backend(backendPID)。
 	Cancel() error

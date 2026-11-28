@@ -186,6 +186,27 @@ func (s *pgSession) cancelCurrentQuery() {
 	}()
 }
 
+// ExecArgs 执行单条参数化语句（不切分多语句，不返回结果集）。
+func (s *pgSession) ExecArgs(ctx context.Context, sql string, args []any) (*driver.StatementResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, &driver.ErrorInfo{Message: "会话已关闭", Kind: "other"}
+	}
+	start := time.Now()
+	ct, err := s.conn.Exec(ctx, sql, args...)
+	if err != nil {
+		return nil, wrapExecErr(err, sql)
+	}
+	return &driver.StatementResult{
+		Index:        0,
+		SQL:          sql,
+		Type:         classifyStatement(sql),
+		RowsAffected: ct.RowsAffected(),
+		DurationMs:   time.Since(start).Milliseconds(),
+	}, nil
+}
+
 // Cancel 用户主动取消当前执行。
 func (s *pgSession) Cancel() error {
 	// 注意：不取 s.mu（Exec 持锁运行中，取消必须立即可用）。
