@@ -27,6 +27,12 @@ const run = async () => {
   ok('对象浏览器', await page.locator('.tree-panel').count() === 1);
   ok('编辑器区域', await page.locator('.editor-area').count() === 1);
   ok('状态栏', await page.locator('.statusbar').count() === 1);
+  const logoInfo = await page.locator('.logo-mark').first().evaluate((img) => ({
+    complete: img.complete,
+    width: img.naturalWidth,
+    height: img.naturalHeight,
+  })).catch(() => ({ complete: false, width: 0, height: 0 }));
+  ok('应用 Logo 加载', logoInfo.complete && logoInfo.width > 0 && logoInfo.height > 0, JSON.stringify(logoInfo));
 
   // 2. 新建连接对话框
   await page.locator('button', { hasText: '新建连接' }).click();

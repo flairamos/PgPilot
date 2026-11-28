@@ -5,11 +5,11 @@
     <key>CFBundleExecutable</key>
     <string>pgpilot</string>
     <key>CFBundleIdentifier</key>
-    <string>com.example.pgpilot</string>
+    <string>com.pgpilot.app</string>
     <key>CFBundleName</key>
-    <string>My Product</string>
+    <string>PgPilot</string>
     <key>CFBundleDisplayName</key>
-    <string>My Product</string>
+    <string>PgPilot</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -49,11 +49,11 @@
     
     
     <key>NSHumanReadableCopyright</key>
-    <string>© 2026, My Company</string>
+    <string>© 2026, PgPilot</string>
     
     
     <key>CFBundleGetInfoString</key>
-    <string>This is a comment</string>
+    <string>PostgreSQL, with a pilot.</string>
     
     <!--
       Privacy usage descriptions. iOS hard-crashes (and the App Store rejects the

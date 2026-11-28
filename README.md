@@ -1,6 +1,10 @@
 # PgPilot
 
+<p align="center"><img src="docs/logo-lockup.png" alt="PgPilot — PostgreSQL, with a pilot." width="620"></p>
+
 轻量级 PostgreSQL 桌面客户端 —— 取 DBeaver 的克制与 Navicat 的流畅，聚焦日常开发中最高频的数据库操作场景。
+
+品牌资源与图标使用规范见 [docs/BRAND.md](docs/BRAND.md)。
 
 > 纯 Go 后端（pgx v5，无 CGO）· Wails v3 · Svelte 5 + TypeScript · MIT 开源
 

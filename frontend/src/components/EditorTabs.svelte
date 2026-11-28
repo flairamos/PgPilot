@@ -298,7 +298,8 @@
 
   <!-- 内容区 -->
   {#if !active}
-    <div class="empty-state">
+    <div class="empty-state empty-brand">
+      <img src="/logo.svg" alt="" aria-hidden="true" />
       <span>双击左侧连接打开数据库，或按 <kbd>Ctrl+T</kbd> 新建查询</span>
     </div>
   {:else if active.kind === 'sql'}
@@ -456,5 +457,18 @@
     min-height: 60px;
     overflow: hidden;
     background: var(--bg);
+  }
+
+  .empty-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .empty-brand img {
+    width: 72px;
+    height: 72px;
+    border-radius: 18px;
+    opacity: 0.95;
   }
 </style>

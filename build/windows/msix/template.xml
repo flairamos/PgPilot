@@ -10,24 +10,24 @@
     <Installer
         Path="pgpilot"
         Arguments=""
-        InstallLocation="C:\Program Files\My Company\My Product">
+        InstallLocation="C:\Program Files\PgPilot\PgPilot">
     </Installer>
     <PackageInformation
-        PackageName="My Product"
-        PackageDisplayName="My Product"
-        PublisherName="CN=My Company"
-        PublisherDisplayName="My Company"
+        PackageName="PgPilot"
+        PackageDisplayName="PgPilot"
+        PublisherName="CN=PgPilot"
+        PublisherDisplayName="PgPilot"
         Version="0.1.0.0"
-        PackageDescription="A PgPilot application">
+        PackageDescription="PostgreSQL, with a pilot.">
         <Capabilities>
             <Capability Name="runFullTrust" />
             
         </Capabilities>
         <Applications>
             <Application
-                Id="com.example.pgpilot"
-                Description="A PgPilot application"
-                DisplayName="My Product"
+                Id="com.pgpilot.app"
+                Description="PostgreSQL, with a pilot."
+                DisplayName="PgPilot"
                 ExecutableName="pgpilot"
                 EntryPoint="Windows.FullTrustApplication">
                 
@@ -41,9 +41,9 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>My Product</DisplayName>
-            <PublisherDisplayName>My Company</PublisherDisplayName>
-            <Description>A PgPilot application</Description>
+            <DisplayName>PgPilot</DisplayName>
+            <PublisherDisplayName>PgPilot</PublisherDisplayName>
+            <Description>PostgreSQL, with a pilot.</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>

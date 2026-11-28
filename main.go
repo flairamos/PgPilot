@@ -22,6 +22,12 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// appIcon 同时作为 Wails 窗口图标（资源图标加载失败时的兜底）与关于框图标。
+// Windows 任务栏/Alt+Tab 首选 exe 内嵌的 rsrc 图标，两者使用同一张源图。
+//
+//go:embed build/appicon.png
+var appIcon []byte
+
 func main() {
 	// 崩溃兜底：双击启动无控制台时，把 panic 写入崩溃日志供诊断。
 	defer func() {
@@ -45,6 +51,7 @@ func main() {
 	appInstance := application.New(application.Options{
 		Name:        "PgPilot",
 		Description: "轻量级 PostgreSQL 客户端",
+		Icon:        appIcon,
 		Services: []application.Service{
 			application.NewService(core),
 			application.NewService(app.NewConnectionService(core)),

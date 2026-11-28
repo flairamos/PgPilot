@@ -7,11 +7,11 @@
 		"0409": {
 			"FileVersion": "0.1.0",
 			"ProductVersion": "0.1.0",
-			"CompanyName": "My Company",
-			"FileDescription": "A PgPilot application",
-			"LegalCopyright": "© 2026, My Company",
-			"ProductName": "My Product",
-			"Comments": "This is a comment"
+			"CompanyName": "PgPilot",
+			"FileDescription": "PgPilot — PostgreSQL client",
+			"LegalCopyright": "© 2026, PgPilot",
+			"ProductName": "PgPilot",
+			"Comments": "PostgreSQL, with a pilot."
 		}
 	}
 }

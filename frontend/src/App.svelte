@@ -75,7 +75,10 @@
 <div class="app-root">
   <!-- 顶部工具栏 -->
   <div class="app-toolbar">
-    <span class="logo">🐘 {i.appName}</span>
+    <span class="logo">
+      <img class="logo-mark" src="/logo.svg" alt="" aria-hidden="true" />
+      <span>{i.appName}</span>
+    </span>
     <button class="ghost small" onclick={() => void newTabAnywhere()} title="Ctrl+T">＋ {i.editor.newTab}</button>
     <span class="sep" />
     <button class="ghost small" onclick={() => (transferPreset = { direction: 'import', format: 'sql' })}>{i.io.importTitle}</button>
@@ -188,9 +191,20 @@
     color: #fff;
   }
   .logo {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     font-weight: 700;
     font-size: 13px;
     margin-right: 8px;
+    pointer-events: none;
+  }
+  .logo-mark {
+    width: 24px;
+    height: 24px;
+    display: block;
+    border-radius: 6px;
+    flex-shrink: 0;
   }
   .app-toolbar .sep {
     width: 1px;
