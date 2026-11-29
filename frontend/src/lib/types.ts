@@ -630,11 +630,19 @@ export interface ExportOptions {
   batchRows: number;
 }
 
+export interface ExportObject {
+  schema: string;
+  name: string;
+  type: string;
+}
+
 export interface ExportRequest {
   connId: string;
   database: string;
   schema?: string;
   table?: string;
+  objects?: ExportObject[];
+  wholeDatabase?: boolean;
   sql?: string;
   targetTable?: string;
   filePath: string;

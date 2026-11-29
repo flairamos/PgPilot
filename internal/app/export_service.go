@@ -2,8 +2,10 @@ package app
 
 import (
 	"bufio"
+	"context"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/pgpilot/pgpilot/internal/export"
 	"github.com/pgpilot/pgpilot/internal/sqlsplit"
@@ -17,18 +19,67 @@ type ExportService struct {
 // NewExportService 创建服务。
 func NewExportService(a *App) *ExportService { return &ExportService{a: a} }
 
+// ExportObject 可选择的导出对象（表/分区表/视图/物化视图）。
+type ExportObject struct {
+	Schema string `json:"schema"`
+	Name   string `json:"name"`
+	Type   string `json:"type"` // table / partitioned_table / view / materialized_view
+}
+
 // ExportRequest 导出请求。
 type ExportRequest struct {
 	ConnID   string `json:"connId"`
 	Database string `json:"database"`
-	// Schema/Table 整表导出时必填。
+	// Schema/Table 单表导出时可用（兼容旧调用）。
 	Schema string `json:"schema,omitempty"`
 	Table  string `json:"table,omitempty"`
-	// SQL 查询导出时提供（与 Table 二选一）。
+	// Objects 多对象导出；支持表和视图。
+	Objects []ExportObject `json:"objects,omitempty"`
+	// WholeDatabase 导出整个数据库（schema、类型、序列、表数据、视图、函数、触发器等）。
+	WholeDatabase bool `json:"wholeDatabase,omitempty"`
+	// SQL 查询导出时提供（与 Table/Objects 二选一）。
 	SQL         string         `json:"sql,omitempty"`
 	TargetTable string         `json:"targetTable,omitempty"` // INSERT 目标表名（查询导出时）
 	FilePath    string         `json:"filePath"`
 	Options     export.Options `json:"options"`
+}
+
+// ListExportObjects 返回当前数据库中可导出的表/视图，用于导出选择器。
+func (s *ExportService) ListExportObjects(connID, database string) ([]ExportObject, error) {
+	mc, ok := s.a.SessMgr.GetConnection(connKeyOf(connID, database))
+	if !ok {
+		return nil, errConnNotOpen(connID, database)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, err := mc.Conn.Query(ctx, `
+		SELECT n.nspname, c.relname,
+		       CASE c.relkind
+		           WHEN 'p' THEN 'partitioned_table'
+		           WHEN 'v' THEN 'view'
+		           WHEN 'm' THEN 'materialized_view'
+		           ELSE 'table' END
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.relkind IN ('r','p','v','m')
+		  AND NOT c.relispartition
+		  AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
+		  AND NOT EXISTS (
+		      SELECT 1 FROM pg_depend d
+		      WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+		  )
+		ORDER BY n.nspname, c.relname`, nil, 50000)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ExportObject, 0, len(res.Rows))
+	for _, row := range res.Rows {
+		if len(row) < 3 || row[0] == nil || row[1] == nil || row[2] == nil {
+			continue
+		}
+		out = append(out, ExportObject{Schema: *row[0], Name: *row[1], Type: *row[2]})
+	}
+	return out, nil
 }
 
 // Export 执行导出（后端流式生成；进度经事件推送）。
@@ -43,11 +94,26 @@ func (s *ExportService) Export(req ExportRequest) (int64, error) {
 			Error: errMsgOf(err), ConnID: req.ConnID, Database: req.Database,
 		})
 	}
-	if req.Table != "" {
+	switch {
+	case req.WholeDatabase:
+		if err := export.ExportDatabase(s.ctx(3600), mc.Conn, req.FilePath, req.Options, progress); err != nil {
+			return 0, err
+		}
+	case len(req.Objects) > 0:
+		objs := make([]export.DumpObject, 0, len(req.Objects))
+		for _, o := range req.Objects {
+			if o.Schema != "" && o.Name != "" {
+				objs = append(objs, export.DumpObject{Schema: o.Schema, Name: o.Name, Type: o.Type})
+			}
+		}
+		if err := export.ExportObjects(s.ctx(3600), mc.Conn, objs, req.FilePath, req.Options, progress); err != nil {
+			return 0, err
+		}
+	case req.Table != "":
 		if err := export.ExportTable(s.ctx(1800), mc.Conn, req.Schema, req.Table, req.FilePath, req.Options, progress); err != nil {
 			return 0, err
 		}
-	} else {
+	default:
 		target := req.TargetTable
 		if target == "" {
 			target = "exported_table"

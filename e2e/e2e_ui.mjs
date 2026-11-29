@@ -234,6 +234,28 @@ const run = async () => {
     await page.waitForTimeout(1200);
   }
 
+  // SQL 导出：对象列表、全选、整库范围。
+  await page.locator('.app-toolbar button', { hasText: '导出 SQL 文件' }).click();
+  await page.waitForTimeout(1400);
+  const objectRows = page.locator('.transfer-dialog .object-row');
+  ok('导出对象列表含表/视图', (await objectRows.count()) > 0);
+  const selectAll = page.locator('.transfer-dialog .object-toolbar button', { hasText: '全选' });
+  if ((await selectAll.count()) > 0) {
+    await selectAll.first().click();
+    await page.waitForTimeout(300);
+    ok('导出对象全选', (await page.locator('.transfer-dialog .object-row input:checked').count()) > 0);
+  }
+  const wholeScope = page.locator('.transfer-dialog .export-scope label', { hasText: '整个数据库' });
+  if ((await wholeScope.count()) > 0) {
+    await wholeScope.first().click();
+    await page.waitForTimeout(300);
+    const scopeText = await page.locator('.transfer-dialog').innerText();
+    ok('整库导出范围提示', scopeText.includes('包含 Schema') && scopeText.includes('不包含角色'), scopeText.slice(0, 220));
+  }
+  const closeSqlExport = page.locator('.transfer-dialog .dialog-head button', { hasText: '✕' });
+  if ((await closeSqlExport.count()) > 0) await closeSqlExport.first().click();
+  await page.waitForTimeout(400);
+
   const exportPath = '/tmp/pgpilot_ui_export.csv';
   try { fs.unlinkSync(exportPath); } catch {}
   await page.locator('.app-toolbar button', { hasText: '导出 SQL 文件' }).click();

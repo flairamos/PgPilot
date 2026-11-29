@@ -433,6 +433,33 @@ def main():
     check("视图数据可浏览", isinstance(view_br, dict) and len(view_br.get("rows") or []) >= 1
           and view_br.get("editable") is False, str(view_br)[:200])
 
+    exp_objs = call("exportservice", "ListExportObjects", mid("exportservice", "ListExportObjects"),
+                    [conn_id, "postgres"])
+    keys = {(o.get("schema"), o.get("name"), o.get("type")) for o in (exp_objs or [])}
+    check("导出对象列表含表与视图", ("public", "e2e_users", "table") in keys
+          and ("public", "e2e_view", "view") in keys, str(sorted(keys))[:300])
+
+    multi_path = "/tmp/pgpilot_e2e_multi.sql"
+    multi = call("exportservice", "Export", mid("exportservice", "Export"),
+                 [{"connId": conn_id, "database": "postgres",
+                   "objects": [{"schema": "public", "name": "e2e_users", "type": "table"},
+                               {"schema": "public", "name": "e2e_view", "type": "view"}],
+                   "filePath": multi_path,
+                   "options": {"includeCreateTable": False, "batchRows": 1}}])
+    content = open(multi_path, encoding="utf-8").read() if os.path.exists(multi_path) else ""
+    check("多对象导出包含表数据与视图", ("CREATE TABLE" in content and "INSERT INTO" in content
+                                     and "CREATE VIEW" in content), content[:240])
+
+    whole_path = "/tmp/pgpilot_e2e_whole.sql"
+    whole = call("exportservice", "Export", mid("exportservice", "Export"),
+                 [{"connId": conn_id, "database": "postgres", "wholeDatabase": True,
+                   "filePath": whole_path,
+                   "options": {"includeCreateTable": False, "batchRows": 100}}])
+    whole_text = open(whole_path, encoding="utf-8").read() if os.path.exists(whole_path) else ""
+    check("整库导出生成 SQL", "-- PgPilot database export" in whole_text
+          and "CREATE TABLE" in whole_text and "CREATE VIEW" in whole_text,
+          whole_text[:200] + " err=" + str(whole)[:120])
+
     pv = call("schemaservice", "PreviewTableChanges", mid("schemaservice", "PreviewTableChanges"),
               [conn_id, "postgres", {
                   "schema": "public", "table": "e2e_users",

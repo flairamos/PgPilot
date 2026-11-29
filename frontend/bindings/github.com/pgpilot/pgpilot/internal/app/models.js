@@ -180,13 +180,23 @@ import * as export$0 from "../export/models.js";
  */
 
 /**
+ * ExportObject 可选择的导出对象（表/分区表/视图/物化视图）。
+ * @typedef {Object} ExportObject
+ * @property {string} schema
+ * @property {string} name
+ * @property {string} type - table / partitioned_table / view / materialized_view
+ */
+
+/**
  * ExportRequest 导出请求。
  * @typedef {Object} ExportRequest
  * @property {string} connId
  * @property {string} database
- * @property {string} [schema] - Schema/Table 整表导出时必填。
+ * @property {string} [schema] - Schema/Table 单表导出时可用（兼容旧调用）。
  * @property {string} [table]
- * @property {string} [sql] - SQL 查询导出时提供（与 Table 二选一）。
+ * @property {ExportObject[] | null} [objects] - Objects 多对象导出；支持表和视图。
+ * @property {boolean} [wholeDatabase] - WholeDatabase 导出整个数据库（schema、类型、序列、表数据、视图、函数、触发器等）。
+ * @property {string} [sql] - SQL 查询导出时提供（与 Table/Objects 二选一）。
  * @property {string} [targetTable] - INSERT 目标表名（查询导出时）
  * @property {string} filePath
  * @property {export$0.Options} options

@@ -38,6 +38,16 @@ export function Import(req) {
 }
 
 /**
+ * ListExportObjects 返回当前数据库中可导出的表/视图，用于导出选择器。
+ * @param {string} connID
+ * @param {string} database
+ * @returns {$CancellablePromise<$models.ExportObject[] | null>}
+ */
+export function ListExportObjects(connID, database) {
+    return $Call.ByID(990202436, connID, database);
+}
+
+/**
  * PreviewImport 解析 SQL 文件，统计语句数并预览前几条。
  * 流式扫描，不整载内存。
  * @param {string} filePath

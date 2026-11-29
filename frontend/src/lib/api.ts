@@ -10,7 +10,7 @@ import * as schemaService from '../../bindings/github.com/pgpilot/pgpilot/intern
 import * as dialogService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/dialogservice';
 import * as appService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/app.js';
 import type {
-  BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView,
+  BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, ExportObject,
   CsvExportRequest, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
   DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
   ExecResultSummary, ExplainRoot, ExportRequest, FileFilter,
@@ -146,6 +146,8 @@ export const api = {
 
   // 导出导入
   exportSQL: (req: ExportRequest): Promise<number> => exportService.Export(req as never),
+  listExportObjects: (connId: string, database: string): Promise<ExportObject[]> =>
+    exportService.ListExportObjects(connId, database) as unknown as Promise<ExportObject[]>,
   previewImport: (path: string): Promise<ImportPreview> =>
     exportService.PreviewImport(path) as unknown as Promise<ImportPreview>,
   importSQL: (req: { connId: string; database: string; filePath: string; mode: string; preview?: boolean }): Promise<ImportReport> =>

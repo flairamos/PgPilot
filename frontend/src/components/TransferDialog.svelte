@@ -6,7 +6,7 @@
   import { connStore, connectConn, openDatabase } from '../stores/conn.svelte';
   import { toast } from '../stores/app.svelte';
   import type {
-    CsvImportReport, CsvPreview, ImportPreview, ImportReport, TransferPreset,
+    CsvImportReport, CsvPreview, ExportObject, ImportPreview, ImportReport, TransferPreset,
   } from '../lib/types';
 
   let { preset, onClose }: { preset: TransferPreset; onClose: () => void } = $props();
@@ -36,6 +36,96 @@
   let exportSQL = $state(preset.sql ?? '');
   let targetTable = $state('exported_data');
   let exporting = $state(false);
+  let wholeDatabase = $state(false);
+  let exportObjects = $state<ExportObject[]>([]);
+  let selectedObjects = $state<Set<string>>(new Set());
+  let objectFilter = $state('');
+  let objectsLoading = $state(false);
+  let objectsError = $state('');
+  let objectsLoadedKey = '';
+
+  function objectKey(o: { schema: string; name: string }): string {
+    return `${o.schema}\u0000${o.name}`;
+  }
+
+  function objectTypeLabel(type: string): string {
+    switch (type) {
+      case 'view': return i.io.typeView;
+      case 'materialized_view': return i.io.typeMatView;
+      case 'partitioned_table': return i.io.typePartitionedTable;
+      default: return i.io.typeTable;
+    }
+  }
+
+  const filteredObjects = $derived.by(() => {
+    const kw = objectFilter.trim().toLowerCase();
+    if (!kw) return exportObjects;
+    return exportObjects.filter((o) =>
+      o.name.toLowerCase().includes(kw) || o.schema.toLowerCase().includes(kw) || o.type.toLowerCase().includes(kw),
+    );
+  });
+  const selectedCount = $derived(selectedObjects.size);
+  const selectedObjectList = $derived(exportObjects.filter((o) => selectedObjects.has(objectKey(o))));
+
+  function resetExportObjects() {
+    exportObjects = [];
+    selectedObjects = new Set();
+    objectsLoadedKey = '';
+    objectFilter = '';
+    objectsError = '';
+  }
+
+  function toggleObject(o: ExportObject) {
+    const key = objectKey(o);
+    const next = new Set(selectedObjects);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    selectedObjects = next;
+  }
+
+  function selectAllObjects() {
+    selectedObjects = new Set(filteredObjects.map(objectKey));
+  }
+
+  function clearAllObjects() {
+    selectedObjects = new Set();
+  }
+
+  async function loadExportObjects(force = false) {
+    if (!connId || !database) return;
+    const key = `${connId}\u0000${database}`;
+    if (!force && objectsLoadedKey === key) return;
+    if (!(await ensureDatabase())) return;
+    objectsLoading = true;
+    objectsError = '';
+    try {
+      const list = await api.listExportObjects(connId, database);
+      exportObjects = list;
+      objectsLoadedKey = key;
+      if (preset.table) {
+        const matched = list.find((o) => o.name === preset.table && o.schema === (preset.schema ?? 'public'));
+        if (matched) selectedObjects = new Set([objectKey(matched)]);
+        else if (table) selectedObjects = new Set([`${schema}\u0000${table}`]);
+      }
+    } catch (e) {
+      objectsError = errText(e);
+      exportObjects = [];
+    } finally {
+      objectsLoading = false;
+    }
+  }
+
+  function onDatabaseChange() {
+    resetExportObjects();
+  }
+
+  function defaultFileName(ext: 'sql' | 'csv'): string {
+    if (ext === 'sql') {
+      if (wholeDatabase) return `${database || 'database'}_full.sql`;
+      if (selectedObjectList.length === 1) return `${selectedObjectList[0].name}.sql`;
+    }
+    return table ? `${table}.${ext}` : `export.${ext}`;
+  }
 
   // ---- SQL 导入 ----
   let importSQLPath = $state('');
@@ -92,6 +182,15 @@
     }
   });
 
+  // 导出 SQL 且选择对象模式时加载可选对象。
+  $effect(() => {
+    const c = connId;
+    const d = database;
+    if (direction === 'export' && format === 'sql' && !wholeDatabase && !useQuery && c && d) {
+      void loadExportObjects();
+    }
+  });
+
   // 进度事件（SQL/CSV 共用事件名）。
   $effect(() => {
     const onProgress = (ev: Event) => {
@@ -113,6 +212,7 @@
 
   async function onConnChange() {
     database = '';
+    resetExportObjects();
     if (!connId) return;
     if (!connStore.openDbs[connId]) {
       try {
@@ -148,7 +248,7 @@
   }
 
   async function chooseSavePath(ext: 'sql' | 'csv') {
-    const name = table ? `${table}.${ext}` : `export.${ext}`;
+    const name = defaultFileName(ext);
     try {
       const p = await api.saveFileDialog(ext === 'csv' ? i.io.csvExportTitle : i.io.exportTitle, name, fileFilters(ext));
       if (p) filePath = p;
@@ -165,9 +265,8 @@
       if (!dir) return;
       const sep = dir.includes('\\') ? '\\' : '/';
       const base = filePath.trim().split(/[\\/]/).pop()?.trim() ?? '';
-      let name = base;
-      if (!name) name = table ? `${table}.${ext}` : `export.${ext}`;
-      else if (!/\.[a-z0-9]+$/i.test(name)) name += `.${ext}`;
+      let name = base || defaultFileName(ext);
+      if (!/\.[a-z0-9]+$/i.test(name)) name += `.${ext}`;
       filePath = dir.replace(/[\\/]+$/, '') + sep + name;
     } catch (e) {
       toast('error', errText(e), 6000);
@@ -204,13 +303,15 @@
 
   async function doExportSQL() {
     if (!(await ensureDatabase())) return;
-    if (useQuery && !exportSQL.trim()) {
-      toast('error', i.io.needPath);
-      return;
-    }
-    if (!useQuery && !table) {
-      toast('error', i.io.needTable);
-      return;
+    if (!wholeDatabase) {
+      if (useQuery && !exportSQL.trim()) {
+        toast('error', i.io.needPath);
+        return;
+      }
+      if (!useQuery && selectedObjects.size === 0) {
+        toast('error', i.io.needObjects);
+        return;
+      }
     }
     if (!filePath) {
       await chooseSavePath('sql');
@@ -221,10 +322,10 @@
       await api.exportSQL({
         connId,
         database,
-        schema: useQuery ? undefined : schema,
-        table: useQuery ? undefined : table,
-        sql: useQuery ? exportSQL : undefined,
-        targetTable: useQuery ? targetTable || 'exported_data' : undefined,
+        wholeDatabase,
+        objects: !wholeDatabase && !useQuery ? selectedObjectList : undefined,
+        sql: !wholeDatabase && useQuery ? exportSQL : undefined,
+        targetTable: !wholeDatabase && useQuery ? targetTable || 'exported_data' : undefined,
         filePath,
         options: { includeCreateTable, batchRows },
       });
@@ -419,13 +520,13 @@
         </select>
 
         <label>{i.io.targetDatabase} *</label>
-        <select bind:value={database}>
+        <select bind:value={database} onchange={onDatabaseChange}>
           {#each dbChoices as db}
             <option value={db}>{db}</option>
           {/each}
         </select>
 
-        {#if direction === 'export'}
+        {#if direction === 'export' && format === 'csv'}
           <label class="full">
             <span style="display:flex;align-items:center;gap:8px">
               <input type="checkbox" bind:checked={useQuery} />
@@ -438,7 +539,7 @@
             <label>{i.io.table}</label>
             <input bind:value={table} placeholder={i.io.needTable} />
           {/if}
-        {:else if format === 'csv'}
+        {:else if direction === 'import' && format === 'csv'}
           <label>{i.io.schema}</label>
           <input bind:value={schema} placeholder="public" />
           <label>{i.io.table}</label>
@@ -446,16 +547,68 @@
         {/if}
 
         {#if direction === 'export' && format === 'sql'}
-          {#if useQuery}
-            <label>{i.io.querySource}</label>
-            <textarea class="mono" rows="3" bind:value={exportSQL} placeholder="SELECT * FROM public.users WHERE ..." />
-            <label>目标表名</label>
-            <input bind:value={targetTable} placeholder="exported_data" />
+          <div class="full export-scope">
+            <label>
+              <input type="radio" name="export-scope" checked={!wholeDatabase}
+                onchange={() => (wholeDatabase = false)} />
+              {i.io.scopeObjects}
+            </label>
+            <label>
+              <input type="radio" name="export-scope" checked={wholeDatabase}
+                onchange={() => { wholeDatabase = true; useQuery = false; }} />
+              {i.io.scopeWholeDatabase}
+            </label>
+          </div>
+          {#if wholeDatabase}
+            <div class="full text-warn export-hint">{i.io.wholeDatabaseHint}</div>
+          {:else}
+            <label class="full">
+              <span style="display:flex;align-items:center;gap:8px">
+                <input type="checkbox" bind:checked={useQuery} />
+                {i.io.querySource}
+              </span>
+            </label>
+            {#if useQuery}
+              <label>{i.io.querySource}</label>
+              <textarea class="mono" rows="3" bind:value={exportSQL} placeholder="SELECT * FROM public.users WHERE ..." />
+              <label>目标表名</label>
+              <input bind:value={targetTable} placeholder="exported_data" />
+            {:else}
+              <div class="full object-picker">
+                <div class="object-toolbar">
+                  <strong>{i.io.scopeObjects}</strong>
+                  <span class="text-faint">{i.io.selectedObjects.replace('{n}', String(selectedCount))}</span>
+                  <button type="button" class="ghost small" onclick={selectAllObjects}>{i.io.selectAllObjects}</button>
+                  <button type="button" class="ghost small" onclick={clearAllObjects}>{i.io.clearAllObjects}</button>
+                </div>
+                <input bind:value={objectFilter} placeholder={i.io.objectFilter} />
+                <div class="object-list">
+                  {#if objectsLoading}
+                    <div class="text-faint object-empty">{i.common.loading}</div>
+                  {:else if objectsError}
+                    <div class="text-danger object-empty">{objectsError}</div>
+                  {:else if filteredObjects.length === 0}
+                    <div class="text-faint object-empty">—</div>
+                  {:else}
+                    {#each filteredObjects as o (objectKey(o))}
+                      <label class="object-row">
+                        <input type="checkbox" checked={selectedObjects.has(objectKey(o))}
+                          onchange={() => toggleObject(o)} />
+                        <span class="object-name">{o.schema}.{o.name}</span>
+                        <span class="object-type">{objectTypeLabel(o.type)}</span>
+                      </label>
+                    {/each}
+                  {/if}
+                </div>
+              </div>
+            {/if}
           {/if}
-          <label class="full">
-            <input type="checkbox" bind:checked={includeCreateTable} />
-            {i.io.includeCreateTable}
-          </label>
+          {#if useQuery && !wholeDatabase}
+            <label class="full">
+              <input type="checkbox" bind:checked={includeCreateTable} />
+              {i.io.includeCreateTable}
+            </label>
+          {/if}
           <label>{i.io.batchRows}</label>
           <div style="display:flex;gap:8px;align-items:center">
             <input type="number" min="1" max="10000" bind:value={batchRows} />
@@ -763,5 +916,76 @@
   .report-title {
     font-weight: 600;
     margin-bottom: 4px;
+  }
+
+  .export-scope {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 12px;
+  }
+  .export-scope label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .export-hint {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .object-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    padding: 8px;
+    background: var(--bg-panel);
+  }
+  .object-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .object-toolbar .text-faint {
+    margin-right: auto;
+  }
+  .object-list {
+    max-height: 180px;
+    overflow: auto;
+    border-top: 1px solid var(--border-soft);
+    padding-top: 5px;
+  }
+  .object-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 4px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .object-row:hover {
+    background: var(--bg-hover);
+  }
+  .object-name {
+    font-family: var(--font-mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .object-type {
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--text-faint);
+    border: 1px solid var(--border-soft);
+    border-radius: 3px;
+    padding: 0 4px;
+    flex-shrink: 0;
+  }
+  .object-empty {
+    font-size: 12px;
+    padding: 8px 4px;
   }
 </style>

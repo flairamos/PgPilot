@@ -103,6 +103,11 @@ import * as $models from "./models.js";
  */
 
 /**
+ * ExportObject 可选择的导出对象（表/分区表/视图/物化视图）。
+ * @typedef {$models.ExportObject} ExportObject
+ */
+
+/**
  * ExportRequest 导出请求。
  * @typedef {$models.ExportRequest} ExportRequest
  */
