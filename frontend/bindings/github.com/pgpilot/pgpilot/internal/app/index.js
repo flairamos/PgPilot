@@ -8,6 +8,7 @@ import * as ConnectionService from "./connectionservice.js";
 import * as DialogService from "./dialogservice.js";
 import * as ExportService from "./exportservice.js";
 import * as HistoryService from "./historyservice.js";
+import * as PermissionService from "./permissionservice.js";
 import * as SchemaService from "./schemaservice.js";
 import * as SessionService from "./sessionservice.js";
 import * as TreeService from "./treeservice.js";
@@ -18,6 +19,7 @@ export {
     DialogService,
     ExportService,
     HistoryService,
+    PermissionService,
     SchemaService,
     SessionService,
     TreeService
@@ -118,6 +120,21 @@ import * as $models from "./models.js";
  */
 
 /**
+ * GrantFilter 权限查询过滤。
+ * @typedef {$models.GrantFilter} GrantFilter
+ */
+
+/**
+ * GrantInfo 单条 ACL 记录；Source=default 表示 ACL 为空时的默认属主权限。
+ * @typedef {$models.GrantInfo} GrantInfo
+ */
+
+/**
+ * GrantPage 权限分页结果。
+ * @typedef {$models.GrantPage} GrantPage
+ */
+
+/**
  * GridFilter 网格列筛选条件。
  * @typedef {$models.GridFilter} GridFilter
  */
@@ -158,6 +175,11 @@ import * as $models from "./models.js";
  */
 
 /**
+ * PermissionSummary 当前连接上下文摘要。
+ * @typedef {$models.PermissionSummary} PermissionSummary
+ */
+
+/**
  * RiskCheckResult 危险语句检查结果。
  * @typedef {$models.RiskCheckResult} RiskCheckResult
  */
@@ -165,6 +187,11 @@ import * as $models from "./models.js";
 /**
  * RiskItem 单条风险。
  * @typedef {$models.RiskItem} RiskItem
+ */
+
+/**
+ * RoleInfo 角色属性与成员关系。
+ * @typedef {$models.RoleInfo} RoleInfo
  */
 
 /**

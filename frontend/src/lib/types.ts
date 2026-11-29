@@ -536,6 +536,55 @@ export interface FileFilter {
   pattern: string;
 }
 
+// 角色与权限（只读）。
+export interface RoleInfo {
+  name: string;
+  login: boolean;
+  superuser: boolean;
+  createDb: boolean;
+  createRole: boolean;
+  inherit: boolean;
+  replication: boolean;
+  bypassRls: boolean;
+  connLimit: number;
+  validUntil?: string;
+  memberOf: string[];
+}
+
+export interface GrantInfo {
+  scope: string;
+  objectType: string;
+  schema?: string;
+  name: string;
+  args?: string;
+  owner: string;
+  grantee: string;
+  grantor?: string;
+  privilege: string;
+  grantable: boolean;
+  source: string;
+}
+
+export interface GrantFilter {
+  scope: string;
+  search?: string;
+  includeDefault: boolean;
+  offset: number;
+  limit: number;
+}
+
+export interface GrantPage {
+  items: GrantInfo[];
+  hasMore: boolean;
+}
+
+export interface PermissionSummary {
+  currentUser: string;
+  sessionUser: string;
+  currentRoles: string[];
+  databaseOwner: string;
+}
+
 // CSV 导出。
 export interface CsvExportOptions {
   delimiter: string;
@@ -625,9 +674,12 @@ export interface CsvImportReport {
 }
 
 // 导出/导入。
+export type ExportMode = 'both' | 'schema' | 'data';
+
 export interface ExportOptions {
   includeCreateTable: boolean;
   batchRows: number;
+  mode?: ExportMode;
 }
 
 export interface ExportObject {

@@ -8,9 +8,11 @@ import * as exportService from '../../bindings/github.com/pgpilot/pgpilot/intern
 import * as csvService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/csvservice';
 import * as schemaService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/schemaservice';
 import * as dialogService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/dialogservice';
+import * as permissionService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/permissionservice';
 import * as appService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/app.js';
 import type {
   BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, ExportObject,
+  GrantFilter, GrantPage, PermissionSummary, RoleInfo,
   CsvExportRequest, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
   DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
   ExecResultSummary, ExplainRoot, ExportRequest, FileFilter,
@@ -148,6 +150,12 @@ export const api = {
   exportSQL: (req: ExportRequest): Promise<number> => exportService.Export(req as never),
   listExportObjects: (connId: string, database: string): Promise<ExportObject[]> =>
     exportService.ListExportObjects(connId, database) as unknown as Promise<ExportObject[]>,
+  permissionSummary: (connId: string, database: string): Promise<PermissionSummary> =>
+    permissionService.GetPermissionSummary(connId, database) as unknown as Promise<PermissionSummary>,
+  permissionRoles: (connId: string, database: string): Promise<RoleInfo[]> =>
+    permissionService.ListRoles(connId, database) as unknown as Promise<RoleInfo[]>,
+  listGrants: (connId: string, database: string, filter: GrantFilter): Promise<GrantPage> =>
+    permissionService.ListGrants(connId, database, filter as never) as unknown as Promise<GrantPage>,
   previewImport: (path: string): Promise<ImportPreview> =>
     exportService.PreviewImport(path) as unknown as Promise<ImportPreview>,
   importSQL: (req: { connId: string; database: string; filePath: string; mode: string; preview?: boolean }): Promise<ImportReport> =>

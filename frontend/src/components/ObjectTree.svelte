@@ -389,6 +389,12 @@
     ];
     if (n.kind === 'database') {
       items.push({ label: i.tree.dbInfo, action: () => (dbInfo = { connId: n.connId!, database: n.database! }) });
+      items.push({
+        label: i.permissions.title,
+        action: () => window.dispatchEvent(new CustomEvent('pgpilot:open-permissions', {
+          detail: { connId: n.connId, database: n.database },
+        })),
+      });
       items.push({ label: i.tree.newSchema, action: () => beginCreateSchema(n) });
       items.push({ sep: true, label: '' });
       items.push({ label: i.common.connected + ' → ' + i.editor.newTab, action: () => void openDbAndQuery(n) });

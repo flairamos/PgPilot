@@ -245,6 +245,20 @@ const run = async () => {
     await page.waitForTimeout(300);
     ok('导出对象全选', (await page.locator('.transfer-dialog .object-row input:checked').count()) > 0);
   }
+  const schemaMode = page.locator('.transfer-dialog .export-content button', { hasText: '仅结构' });
+  if ((await schemaMode.count()) > 0) {
+    await schemaMode.first().click();
+    await page.waitForTimeout(200);
+    const schemaText = await page.locator('.transfer-dialog').innerText();
+    ok('仅结构导出提示', schemaText.includes('不写入表数据') && !schemaText.includes('每条 INSERT 行数'), schemaText.slice(0, 260));
+  }
+  const dataMode = page.locator('.transfer-dialog .export-content button', { hasText: '仅数据' });
+  if ((await dataMode.count()) > 0) {
+    await dataMode.first().click();
+    await page.waitForTimeout(200);
+    const dataText = await page.locator('.transfer-dialog').innerText();
+    ok('仅数据导出提示', dataText.includes('需导入到已有结构'), dataText.slice(0, 260));
+  }
   const wholeScope = page.locator('.transfer-dialog .export-scope label', { hasText: '整个数据库' });
   if ((await wholeScope.count()) > 0) {
     await wholeScope.first().click();
@@ -255,6 +269,28 @@ const run = async () => {
   const closeSqlExport = page.locator('.transfer-dialog .dialog-head button', { hasText: '✕' });
   if ((await closeSqlExport.count()) > 0) await closeSqlExport.first().click();
   await page.waitForTimeout(400);
+
+  // 角色与权限只读查看。
+  await page.locator('.app-toolbar button', { hasText: '权限' }).click();
+  await page.waitForTimeout(1000);
+  ok('权限对话框打开', (await page.locator('.permissions-dialog').count()) === 1);
+  const permText = await page.locator('.permissions-dialog').innerText();
+  ok('权限摘要与角色', permText.includes('当前用户') && permText.includes('pgpilot'), permText.slice(0, 260));
+  ok('权限页签', (await page.locator('.permissions-dialog .perm-tabs button').count()) >= 5);
+  const relationTab = page.locator('.permissions-dialog .perm-tabs button', { hasText: '表 / 视图 / 序列' });
+  if ((await relationTab.count()) > 0) {
+    await relationTab.first().click();
+    await page.waitForTimeout(600);
+    const defaultAcl = page.locator('.permissions-dialog .perm-check input[type="checkbox"]');
+    if ((await defaultAcl.count()) > 0 && !(await defaultAcl.first().isChecked())) {
+      await defaultAcl.first().check();
+      await page.waitForTimeout(600);
+    }
+    ok('权限表/视图列表', (await page.locator('.permissions-dialog .perm-table tbody tr').count()) > 0);
+  }
+  const closePerm = page.locator('.permissions-dialog .dialog-head button', { hasText: '✕' });
+  if ((await closePerm.count()) > 0) await closePerm.first().click();
+  await page.waitForTimeout(300);
 
   const exportPath = '/tmp/pgpilot_ui_export.csv';
   try { fs.unlinkSync(exportPath); } catch {}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,23 +28,24 @@ func TestIntegration_DumpRestore(t *testing.T) {
 	srcName := fmt.Sprintf("pgpilot_dump_src_%d", suffix)
 	dstName := fmt.Sprintf("pgpilot_dump_dst_%d", suffix)
 	dst2Name := fmt.Sprintf("pgpilot_dump_sel_%d", suffix)
+	dstModesName := fmt.Sprintf("pgpilot_dump_modes_%d", suffix)
 
 	admin, err := pgx.Connect(ctx, "postgres://pgpilot@127.0.0.1:15432/postgres?sslmode=disable")
 	if err != nil {
 		t.Fatalf("admin connect: %v", err)
 	}
 	defer admin.Close(context.Background())
-	for _, name := range []string{srcName, dstName, dst2Name} {
+	for _, name := range []string{srcName, dstName, dst2Name, dstModesName} {
 		_, _ = admin.Exec(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND pid<>pg_backend_pid()", name)
 		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quoteIdentTest(name))
 	}
-	for _, name := range []string{srcName, dstName, dst2Name} {
+	for _, name := range []string{srcName, dstName, dst2Name, dstModesName} {
 		if _, err := admin.Exec(ctx, "CREATE DATABASE "+quoteIdentTest(name)); err != nil {
 			t.Fatalf("create database %s: %v", name, err)
 		}
 	}
 	defer func() {
-		for _, name := range []string{srcName, dstName, dst2Name} {
+		for _, name := range []string{srcName, dstName, dst2Name, dstModesName} {
 			_, _ = admin.Exec(context.Background(), "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND pid<>pg_backend_pid()", name)
 			_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+quoteIdentTest(name))
 		}
@@ -52,9 +54,11 @@ func TestIntegration_DumpRestore(t *testing.T) {
 	src := openTestDB(t, srcName)
 	dst := openTestDB(t, dstName)
 	dst2 := openTestDB(t, dst2Name)
+	dstModes := openTestDB(t, dstModesName)
 	defer src.Close()
 	defer dst.Close()
 	defer dst2.Close()
+	defer dstModes.Close()
 
 	fixture := `
 CREATE SCHEMA app;
@@ -191,6 +195,94 @@ INSERT INTO app.legacy(label) VALUES ('l1'), ('l2');
 	if *selRes.Rows[0][0] != "2/2/2" {
 		t.Fatalf("selected restore counts = %s", *selRes.Rows[0][0])
 	}
+
+	// 仅结构 -> 仅数据：先导入空结构，再导入数据。
+	schemaPath := filepath.Join(t.TempDir(), "schema.sql")
+	if err := export.ExportDatabase(ctx, src, schemaPath, export.Options{Mode: export.ExportModeSchema}, nil); err != nil {
+		t.Fatalf("export schema: %v", err)
+	}
+	schemaData, err := os.ReadFile(schemaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(schemaData), "INSERT INTO") {
+		t.Fatalf("schema-only export contains INSERT")
+	}
+	if !strings.Contains(string(schemaData), "CREATE TABLE") {
+		t.Fatalf("schema-only export missing CREATE TABLE")
+	}
+	sf, err := os.Open(schemaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repSchema, err := export.ImportFile(ctx, dstModes, sf, export.ModeSingleTransaction, nil)
+	_ = sf.Close()
+	if err != nil {
+		t.Fatalf("import schema: %v", err)
+	}
+	if repSchema.HasError {
+		t.Fatalf("schema import failed at stmt %d: %s", repSchema.ErrStmtIdx, repSchema.ErrMsg)
+	}
+	checkSchema := func(sql, want string) {
+		t.Helper()
+		res, err := dstModes.Query(ctx, sql, nil, 10)
+		if err != nil || len(res.Rows) == 0 || len(res.Rows[0]) == 0 || res.Rows[0][0] == nil {
+			t.Fatalf("schema query %q: %v", sql, err)
+		}
+		t.Logf("schema %s => %s", sql, *res.Rows[0][0])
+		if *res.Rows[0][0] != want {
+			t.Fatalf("schema query %q = %s, want %s", sql, *res.Rows[0][0], want)
+		}
+	}
+	checkSchema("SELECT count(*)::text FROM app.users", "0")
+	checkSchema("SELECT count(*)::text FROM app.events", "0")
+	checkSchema("SELECT count(*)::text FROM app.legacy", "0")
+	checkSchema("SELECT ispopulated::text FROM pg_matviews WHERE schemaname='app' AND matviewname='order_totals'", "false")
+
+	dataPath := filepath.Join(t.TempDir(), "data.sql")
+	if err := export.ExportDatabase(ctx, src, dataPath, export.Options{Mode: export.ExportModeData}, nil); err != nil {
+		t.Fatalf("export data: %v", err)
+	}
+	dataOnly, err := os.ReadFile(dataPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(dataOnly), "CREATE TABLE") {
+		t.Fatalf("data-only export contains CREATE TABLE")
+	}
+	if !strings.Contains(string(dataOnly), "INSERT INTO") {
+		t.Fatalf("data-only export missing INSERT")
+	}
+	df, err := os.Open(dataPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repData, err := export.ImportFile(ctx, dstModes, df, export.ModeSingleTransaction, nil)
+	_ = df.Close()
+	if err != nil {
+		t.Fatalf("import data: %v", err)
+	}
+	if repData.HasError {
+		t.Fatalf("data import failed at stmt %d: %s", repData.ErrStmtIdx, repData.ErrMsg)
+	}
+	checkModes := func(sql, want string) {
+		t.Helper()
+		res, err := dstModes.Query(ctx, sql, nil, 10)
+		if err != nil || len(res.Rows) == 0 || len(res.Rows[0]) == 0 || res.Rows[0][0] == nil {
+			t.Fatalf("modes query %q: %v", sql, err)
+		}
+		t.Logf("modes %s => %s", sql, *res.Rows[0][0])
+		if *res.Rows[0][0] != want {
+			t.Fatalf("modes query %q = %s, want %s", sql, *res.Rows[0][0], want)
+		}
+	}
+	checkModes("SELECT count(*)::text FROM app.users", "2")
+	checkModes("SELECT count(*)::text FROM app.orders", "2")
+	checkModes("SELECT count(*)::text FROM app.events", "2")
+	checkModes("SELECT count(*)::text FROM app.legacy", "2")
+	checkModes("INSERT INTO app.users(name) VALUES ('modecarol') RETURNING id::text", "3")
+	checkModes("INSERT INTO app.legacy(label) VALUES ('mode3') RETURNING id::text", "3")
+	checkModes("SELECT ispopulated::text FROM pg_matviews WHERE schemaname='app' AND matviewname='order_totals'", "false")
 }
 
 func openTestDB(t *testing.T, db string) driver.Connection {

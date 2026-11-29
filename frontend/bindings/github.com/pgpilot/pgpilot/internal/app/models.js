@@ -210,6 +210,39 @@ import * as export$0 from "../export/models.js";
  */
 
 /**
+ * GrantFilter 权限查询过滤。
+ * @typedef {Object} GrantFilter
+ * @property {string} scope - database / schema / relation / function
+ * @property {string} [search]
+ * @property {boolean} includeDefault
+ * @property {number} offset
+ * @property {number} limit
+ */
+
+/**
+ * GrantInfo 单条 ACL 记录；Source=default 表示 ACL 为空时的默认属主权限。
+ * @typedef {Object} GrantInfo
+ * @property {string} scope
+ * @property {string} objectType
+ * @property {string} [schema]
+ * @property {string} name
+ * @property {string} [args]
+ * @property {string} owner
+ * @property {string} grantee
+ * @property {string} [grantor]
+ * @property {string} privilege
+ * @property {boolean} grantable
+ * @property {string} source - explicit / default
+ */
+
+/**
+ * GrantPage 权限分页结果。
+ * @typedef {Object} GrantPage
+ * @property {GrantInfo[] | null} items
+ * @property {boolean} hasMore
+ */
+
+/**
  * GridFilter 网格列筛选条件。
  * @typedef {Object} GridFilter
  * @property {string} column
@@ -284,6 +317,15 @@ import * as export$0 from "../export/models.js";
  */
 
 /**
+ * PermissionSummary 当前连接上下文摘要。
+ * @typedef {Object} PermissionSummary
+ * @property {string} currentUser
+ * @property {string} sessionUser
+ * @property {string[] | null} currentRoles
+ * @property {string} databaseOwner
+ */
+
+/**
  * RiskCheckResult 危险语句检查结果。
  * @typedef {Object} RiskCheckResult
  * @property {boolean} safe
@@ -297,6 +339,22 @@ import * as export$0 from "../export/models.js";
  * @property {string} kind - update_no_where / delete_no_where / truncate / drop_table / drop_schema / drop_database
  * @property {string} target
  * @property {string} sql
+ */
+
+/**
+ * RoleInfo 角色属性与成员关系。
+ * @typedef {Object} RoleInfo
+ * @property {string} name
+ * @property {boolean} login
+ * @property {boolean} superuser
+ * @property {boolean} createDb
+ * @property {boolean} createRole
+ * @property {boolean} inherit
+ * @property {boolean} replication
+ * @property {boolean} bypassRls
+ * @property {number} connLimit
+ * @property {string} [validUntil]
+ * @property {string[] | null} memberOf
  */
 
 /**

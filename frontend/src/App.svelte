@@ -4,6 +4,7 @@
   import { t } from './i18n/zh-cn';
   import { Window } from '@wailsio/runtime';
   import { appState, persistLayout, toast } from './stores/app.svelte';
+  import { connStore } from './stores/conn.svelte';
   import { createSqlTab } from './stores/tabs.svelte';
   import ConnectionPanel from './components/ConnectionPanel.svelte';
   import ObjectTree from './components/ObjectTree.svelte';
@@ -12,6 +13,7 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import QuickSearch from './components/QuickSearch.svelte';
   import TransferDialog from './components/TransferDialog.svelte';
+  import PermissionsDialog from './components/PermissionsDialog.svelte';
   import ConfirmHost from './components/ConfirmHost.svelte';
   import type { TransferPreset } from './lib/types';
 
@@ -20,7 +22,19 @@
   let showSettings = $state(false);
   let showSearch = $state(false);
   let transferPreset = $state<TransferPreset | null>(null);
+  let permissionsTarget = $state<{ connId: string; database: string } | null>(null);
   let leftCollapsed = $state(false);
+
+  function openPermissions() {
+    const ids = Object.keys(connStore.activeDbs);
+    const connId = ids[ids.length - 1] ?? '';
+    const database = connId ? connStore.activeDbs[connId] ?? '' : '';
+    if (!connId || !database) {
+      toast('info', i.permissions.needDatabase);
+      return;
+    }
+    permissionsTarget = { connId, database };
+  }
 
   // 关闭窗口前检查未提交的网格变更/手动事务/未保存 SQL。
   async function closeWindow() {
@@ -49,11 +63,17 @@
     const openTransfer = (ev: Event) => {
       transferPreset = (ev as CustomEvent).detail as TransferPreset;
     };
+    const openPermissionsEvent = (ev: Event) => {
+      const d = (ev as CustomEvent).detail as { connId?: string; database?: string };
+      if (d?.connId && d?.database) permissionsTarget = { connId: d.connId, database: d.database };
+    };
     window.addEventListener('pgpilot:open-search', openSearch);
     window.addEventListener('pgpilot:open-transfer', openTransfer);
+    window.addEventListener('pgpilot:open-permissions', openPermissionsEvent);
     return () => {
       window.removeEventListener('pgpilot:open-search', openSearch);
       window.removeEventListener('pgpilot:open-transfer', openTransfer);
+      window.removeEventListener('pgpilot:open-permissions', openPermissionsEvent);
     };
   });
 
@@ -84,6 +104,7 @@
     <span class="sep" />
     <button class="ghost small" onclick={() => (transferPreset = { direction: 'import', format: 'sql' })}>{i.io.importTitle}</button>
     <button class="ghost small" onclick={() => (transferPreset = { direction: 'export', format: 'sql' })}>{i.io.exportTitle}</button>
+    <button class="ghost small" title={i.permissions.title} onclick={openPermissions}>🔐 {i.permissions.short}</button>
     <span style="flex: 1" />
     <button class="ghost small" title="Ctrl+Shift+P" onclick={() => (showSearch = true)}>🔍 {i.quickSearch.placeholder.split('（')[0]}</button>
     <button class="ghost small" title="设置" onclick={() => (showSettings = true)}>⚙</button>
@@ -138,6 +159,13 @@
   {/if}
   {#if transferPreset}
     <TransferDialog preset={transferPreset} onClose={() => (transferPreset = null)} />
+  {/if}
+  {#if permissionsTarget}
+    <PermissionsDialog
+      connId={permissionsTarget.connId}
+      database={permissionsTarget.database}
+      onClose={() => (permissionsTarget = null)}
+    />
   {/if}
   <ConfirmHost />
 </div>

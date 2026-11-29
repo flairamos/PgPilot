@@ -37,6 +37,7 @@
   let targetTable = $state('exported_data');
   let exporting = $state(false);
   let wholeDatabase = $state(false);
+  let exportMode = $state<'both' | 'schema' | 'data'>('both');
   let exportObjects = $state<ExportObject[]>([]);
   let selectedObjects = $state<Set<string>>(new Set());
   let objectFilter = $state('');
@@ -66,6 +67,9 @@
   });
   const selectedCount = $derived(selectedObjects.size);
   const selectedObjectList = $derived(exportObjects.filter((o) => selectedObjects.has(objectKey(o))));
+  const effectiveExportMode = $derived(
+    useQuery && exportMode === 'schema' ? 'data' : exportMode,
+  );
 
   function resetExportObjects() {
     exportObjects = [];
@@ -121,10 +125,18 @@
 
   function defaultFileName(ext: 'sql' | 'csv'): string {
     if (ext === 'sql') {
-      if (wholeDatabase) return `${database || 'database'}_full.sql`;
-      if (selectedObjectList.length === 1) return `${selectedObjectList[0].name}.sql`;
+      const suffix = effectiveExportMode === 'schema'
+        ? '_schema'
+        : effectiveExportMode === 'data' ? '_data' : '';
+      if (wholeDatabase) return `${database || 'database'}${suffix}.sql`;
+      if (selectedObjectList.length === 1) return `${selectedObjectList[0].name}${suffix}.sql`;
+      return `export${suffix}.sql`;
     }
     return table ? `${table}.${ext}` : `export.${ext}`;
+  }
+
+  function onUseQueryChange() {
+    if (useQuery && exportMode === 'schema') exportMode = 'both';
   }
 
   // ---- SQL 导入 ----
@@ -312,6 +324,15 @@
         toast('error', i.io.needObjects);
         return;
       }
+      if (!useQuery && exportMode === 'data') {
+        const hasTable = selectedObjectList.some(
+          (o) => !o.type || o.type === 'table' || o.type === 'partitioned_table',
+        );
+        if (!hasTable) {
+          toast('error', i.io.exportNeedDataTable);
+          return;
+        }
+      }
     }
     if (!filePath) {
       await chooseSavePath('sql');
@@ -327,7 +348,7 @@
         sql: !wholeDatabase && useQuery ? exportSQL : undefined,
         targetTable: !wholeDatabase && useQuery ? targetTable || 'exported_data' : undefined,
         filePath,
-        options: { includeCreateTable, batchRows },
+        options: { includeCreateTable, batchRows, mode: effectiveExportMode },
       });
       toast('success', `${i.io.done}: ${filePath}`);
       onClose();
@@ -564,10 +585,26 @@
           {:else}
             <label class="full">
               <span style="display:flex;align-items:center;gap:8px">
-                <input type="checkbox" bind:checked={useQuery} />
+                <input type="checkbox" bind:checked={useQuery} onchange={onUseQueryChange} />
                 {i.io.querySource}
               </span>
             </label>
+            <div class="full export-content">
+              <span class="text-faint">{i.io.exportContent}</span>
+              <button type="button" class="small" class:primary={effectiveExportMode === 'both'}
+                onclick={() => (exportMode = 'both')}>{i.io.exportModeBoth}</button>
+              {#if !useQuery}
+                <button type="button" class="small" class:primary={effectiveExportMode === 'schema'}
+                  onclick={() => (exportMode = 'schema')}>{i.io.exportModeSchema}</button>
+              {/if}
+              <button type="button" class="small" class:primary={effectiveExportMode === 'data'}
+                onclick={() => (exportMode = 'data')}>{i.io.exportModeData}</button>
+            </div>
+            {#if effectiveExportMode === 'schema'}
+              <div class="full text-faint export-hint">{i.io.exportSchemaHint}</div>
+            {:else if effectiveExportMode === 'data'}
+              <div class="full text-faint export-hint">{i.io.exportDataHint}</div>
+            {/if}
             {#if useQuery}
               <label>{i.io.querySource}</label>
               <textarea class="mono" rows="3" bind:value={exportSQL} placeholder="SELECT * FROM public.users WHERE ..." />
@@ -603,19 +640,21 @@
               </div>
             {/if}
           {/if}
-          {#if useQuery && !wholeDatabase}
+          {#if useQuery && !wholeDatabase && effectiveExportMode === 'both'}
             <label class="full">
               <input type="checkbox" bind:checked={includeCreateTable} />
               {i.io.includeCreateTable}
             </label>
           {/if}
-          <label>{i.io.batchRows}</label>
-          <div style="display:flex;gap:8px;align-items:center">
-            <input type="number" min="1" max="10000" bind:value={batchRows} />
-            <span class="text-faint" style="font-size:11px">
-              {batchRows === 1 ? i.io.singleRowInsert : i.io.batchInsert}
-            </span>
-          </div>
+          {#if effectiveExportMode !== 'schema'}
+            <label>{i.io.batchRows}</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <input type="number" min="1" max="10000" bind:value={batchRows} />
+              <span class="text-faint" style="font-size:11px">
+                {batchRows === 1 ? i.io.singleRowInsert : i.io.batchInsert}
+              </span>
+            </div>
+          {/if}
           <label>目标文件</label>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <input bind:value={filePath} placeholder="选择保存路径…" style="flex:1;min-width:220px" />
@@ -923,6 +962,16 @@
     align-items: center;
     gap: 18px;
     font-size: 12px;
+  }
+  .export-content {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .export-content .text-faint {
+    margin-right: 4px;
   }
   .export-scope label {
     display: flex;

@@ -69,6 +69,7 @@ type dump struct {
 	conn     driver.Connection
 	w        *bufio.Writer
 	opt      Options
+	mode     ExportMode
 	progress Progress
 	whole    bool
 	selected map[string]bool
@@ -91,15 +92,26 @@ func ExportObjects(ctx context.Context, conn driver.Connection, objects []DumpOb
 	if len(objects) == 0 {
 		return &driver.ErrorInfo{Message: "请至少选择一个表或视图", Kind: "other"}
 	}
+	mode, err := opt.normalizedMode()
+	if err != nil {
+		return err
+	}
 	sel := make(map[string]bool, len(objects))
+	hasTable := false
 	for _, o := range objects {
 		if o.Schema == "" || o.Name == "" {
 			continue
 		}
 		sel[dumpKey(o.Schema, o.Name)] = true
+		if o.Type == "" || o.Type == "table" || o.Type == "partitioned_table" {
+			hasTable = true
+		}
 	}
 	if len(sel) == 0 {
 		return &driver.ErrorInfo{Message: "请至少选择一个表或视图", Kind: "other"}
+	}
+	if mode == ExportModeData && !hasTable {
+		return &driver.ErrorInfo{Message: "仅数据导出至少需要选择一个表", Kind: "other"}
 	}
 	return exportDump(ctx, conn, outPath, opt, sel, progress)
 }
@@ -107,6 +119,10 @@ func ExportObjects(ctx context.Context, conn driver.Connection, objects []DumpOb
 func dumpKey(schema, name string) string { return schema + "\x00" + name }
 
 func exportDump(ctx context.Context, conn driver.Connection, outPath string, opt Options, selected map[string]bool, progress Progress) error {
+	mode, err := opt.normalizedMode()
+	if err != nil {
+		return err
+	}
 	if opt.BatchRows <= 0 {
 		opt.BatchRows = 100
 	}
@@ -124,17 +140,26 @@ func exportDump(ctx context.Context, conn driver.Connection, outPath string, opt
 	}()
 	w := bufio.NewWriterSize(f, 256*1024)
 	d := &dump{
-		ctx: ctx, conn: conn, w: w, opt: opt, progress: progress,
+		ctx: ctx, conn: conn, w: w, opt: opt, mode: mode, progress: progress,
 		whole: selected == nil, selected: selected,
 		tableByKey: map[string]dumpTable{}, columns: map[string][]dumpColumn{},
 		seqByOID: map[string]dumpSequence{},
 	}
 	d.header()
-	steps := []func() error{
-		d.writeSchemas, d.writeExtensions, d.writeTypes, d.writeSequences,
-		d.writeTables, d.writePartitions, d.writeData, d.writeSequenceOwners,
-		d.writeSequenceStates, d.writeFunctions, d.writeConstraints, d.writeIndexes,
-		d.writeViews, d.writeTriggers,
+	steps := []func() error{}
+	if mode != ExportModeData {
+		steps = append(steps, d.writeSchemas, d.writeExtensions, d.writeTypes)
+	}
+	// 数据模式也必须加载序列元数据与表列表，但 writeSequences 不输出 DDL。
+	steps = append(steps, d.writeSequences)
+	if mode != ExportModeData {
+		steps = append(steps, d.writeTables, d.writePartitions, d.writeSequenceOwners)
+	}
+	if mode != ExportModeSchema {
+		steps = append(steps, d.writeData, d.writeSequenceStates)
+	}
+	if mode != ExportModeData {
+		steps = append(steps, d.writeFunctions, d.writeConstraints, d.writeIndexes, d.writeViews, d.writeTriggers)
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -161,6 +186,12 @@ func exportDump(ctx context.Context, conn driver.Connection, outPath string, opt
 
 func (d *dump) header() {
 	fmt.Fprintf(d.w, "-- PgPilot database export\n")
+	switch d.mode {
+	case ExportModeSchema:
+		fmt.Fprintf(d.w, "-- Mode: schema only (no table data)\n")
+	case ExportModeData:
+		fmt.Fprintf(d.w, "-- Mode: data only (target schema must already exist)\n")
+	}
 	fmt.Fprintf(d.w, "-- This file is intended for import through PgPilot or psql.\n")
 	fmt.Fprintf(d.w, "SET client_encoding = 'UTF8';\n")
 	fmt.Fprintf(d.w, "SET standard_conforming_strings = on;\n")
@@ -477,7 +508,11 @@ func (d *dump) writePartitions() error {
 }
 
 func (d *dump) writeData() error {
-	for _, t := range d.tables {
+	tables, err := d.dataTables()
+	if err != nil {
+		return err
+	}
+	for _, t := range tables {
 		if !d.tableIncluded(t) {
 			continue
 		}
@@ -507,6 +542,79 @@ func (d *dump) writeData() error {
 		}
 	}
 	return nil
+}
+
+// dataTables 返回按外键依赖排序的待导出表，父表先于子表。
+// 数据模式导入已有结构时外键已存在，顺序错误会导致导入失败。
+// 循环依赖无法排序时保留原顺序并继续。
+func (d *dump) dataTables() ([]dumpTable, error) {
+	var list []dumpTable
+	included := map[string]bool{}
+	for _, t := range d.tables {
+		if !d.tableIncluded(t) {
+			continue
+		}
+		list = append(list, t)
+		included[dumpKey(t.Schema, t.Name)] = true
+	}
+	if d.mode != ExportModeData || len(list) < 2 {
+		return list, nil
+	}
+	rows, err := d.rows(`
+		SELECT cn.nspname, cc.relname, pn.nspname, pc.relname
+		FROM pg_constraint c
+		JOIN pg_class cc ON cc.oid = c.conrelid
+		JOIN pg_namespace cn ON cn.oid = cc.relnamespace
+		JOIN pg_class pc ON pc.oid = c.confrelid
+		JOIN pg_namespace pn ON pn.oid = pc.relnamespace
+		WHERE c.contype = 'f'
+		ORDER BY cn.nspname, cc.relname, pn.nspname, pc.relname`, nil, 20000)
+	if err != nil {
+		return nil, err
+	}
+	deps := map[string][]string{}
+	for _, r := range rows {
+		child := dumpKey(rowVal(r, 0), rowVal(r, 1))
+		parent := dumpKey(rowVal(r, 2), rowVal(r, 3))
+		if child == parent || !included[child] || !included[parent] {
+			continue
+		}
+		deps[child] = append(deps[child], parent)
+	}
+	visited := map[string]bool{}
+	visiting := map[string]bool{}
+	cycle := false
+	byKey := map[string]dumpTable{}
+	for _, t := range list {
+		byKey[dumpKey(t.Schema, t.Name)] = t
+	}
+	ordered := make([]dumpTable, 0, len(list))
+	var visit func(string)
+	visit = func(k string) {
+		if visiting[k] {
+			cycle = true
+			return
+		}
+		if visited[k] {
+			return
+		}
+		visiting[k] = true
+		for _, dep := range deps[k] {
+			visit(dep)
+		}
+		visiting[k] = false
+		visited[k] = true
+		if t, ok := byKey[k]; ok {
+			ordered = append(ordered, t)
+		}
+	}
+	for _, t := range list {
+		visit(dumpKey(t.Schema, t.Name))
+	}
+	if cycle || len(ordered) != len(list) {
+		return list, nil
+	}
+	return ordered, nil
 }
 
 func (d *dump) streamTableData(t dumpTable, target string, names []string, query string, override bool) error {
@@ -638,6 +746,9 @@ func (d *dump) writeSequences() error {
 	if err := d.loadTables(); err != nil {
 		return err
 	}
+	if d.mode == ExportModeData {
+		return nil
+	}
 	for _, s := range d.sequences {
 		if s.Dep == "i" {
 			continue // identity sequence 由列自动创建
@@ -679,7 +790,10 @@ func (d *dump) writeSequenceOwners() error {
 
 func (d *dump) writeSequenceStates() error {
 	for _, s := range d.sequences {
-		if !d.whole && s.OwnerTable != "" && !d.selected[dumpKey(s.OwnerSchema, s.OwnerTable)] {
+		if !d.whole && s.OwnerTable == "" {
+			continue
+		}
+		if !d.whole && !d.selected[dumpKey(s.OwnerSchema, s.OwnerTable)] {
 			continue
 		}
 		rows, err := d.rows("SELECT last_value::text, is_called::text FROM "+quoteIdent(s.Schema)+"."+quoteIdent(s.Name), nil, 1)
@@ -865,7 +979,11 @@ func (d *dump) writeViews() error {
 		v := views[k]
 		target := quoteIdent(v.Schema) + "." + quoteIdent(v.Name)
 		if v.Kind == "m" {
-			d.writef("CREATE MATERIALIZED VIEW %s AS\n%s\nWITH DATA;\n", target, strings.TrimSuffix(v.Def, ";"))
+			if d.mode == ExportModeSchema {
+				d.writef("CREATE MATERIALIZED VIEW %s AS\n%s\nWITH NO DATA;\n", target, strings.TrimSuffix(v.Def, ";"))
+			} else {
+				d.writef("CREATE MATERIALIZED VIEW %s AS\n%s\nWITH DATA;\n", target, strings.TrimSuffix(v.Def, ";"))
+			}
 		} else {
 			d.writef("CREATE VIEW %s AS\n%s;\n", target, strings.TrimSuffix(v.Def, ";"))
 		}

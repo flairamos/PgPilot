@@ -130,6 +130,9 @@ def main():
     CREATE TABLE e2e_users (id bigint PRIMARY KEY, name text NOT NULL, email text UNIQUE, note text);
     COMMENT ON TABLE e2e_users IS 'E2E 表';
     INSERT INTO e2e_users VALUES (1,'alice','a@x.com','row1'), (2,'bob',NULL,'row2');
+    DROP ROLE IF EXISTS e2e_perm_role;
+    CREATE ROLE e2e_perm_role NOLOGIN;
+    GRANT SELECT ON e2e_users TO e2e_perm_role;
     """
     r = call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
              [{"sessionId": sid, "sql": setup_sql, "maxRows": 100}])
@@ -291,6 +294,21 @@ def main():
     check("Export 成功", exp == 0 or exp is None, str(exp))
     content = open(exp_path, encoding="utf-8").read()
     check("导出内容含 INSERT+列名+事务", "INSERT INTO" in content and "BEGIN;" in content and '"id"' in content, content[:200])
+
+    schema_path = "/tmp/pgpilot_e2e_schema.sql"
+    call("exportservice", "Export", mid("exportservice", "Export"),
+         [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_users",
+           "filePath": schema_path, "options": {"batchRows": 2, "mode": "schema"}}])
+    schema_text = open(schema_path, encoding="utf-8").read() if os.path.exists(schema_path) else ""
+    check("单表仅结构导出", "CREATE TABLE" in schema_text and "INSERT INTO" not in schema_text, schema_text[:200])
+
+    data_path = "/tmp/pgpilot_e2e_data.sql"
+    call("exportservice", "Export", mid("exportservice", "Export"),
+         [{"connId": conn_id, "database": "postgres", "schema": "public", "table": "e2e_users",
+           "filePath": data_path, "options": {"batchRows": 2, "mode": "data"}}])
+    data_text = open(data_path, encoding="utf-8").read() if os.path.exists(data_path) else ""
+    check("单表仅数据导出", "INSERT INTO" in data_text and "CREATE TABLE" not in data_text
+          and "BEGIN;" not in data_text, data_text[:200])
 
     # 导入预览
     pv = call("exportservice", "PreviewImport", mid("exportservice", "PreviewImport"), [exp_path])
@@ -460,6 +478,26 @@ def main():
           and "CREATE TABLE" in whole_text and "CREATE VIEW" in whole_text,
           whole_text[:200] + " err=" + str(whole)[:120])
 
+    whole_schema_path = "/tmp/pgpilot_e2e_whole_schema.sql"
+    call("exportservice", "Export", mid("exportservice", "Export"),
+         [{"connId": conn_id, "database": "postgres", "wholeDatabase": True,
+           "filePath": whole_schema_path,
+           "options": {"batchRows": 100, "mode": "schema"}}])
+    whole_schema_text = open(whole_schema_path, encoding="utf-8").read() if os.path.exists(whole_schema_path) else ""
+    check("整库仅结构导出", "CREATE TABLE" in whole_schema_text
+          and "\nINSERT INTO \"" not in whole_schema_text
+          and "WITH NO DATA" in whole_schema_text, whole_schema_text[:200])
+
+    whole_data_path = "/tmp/pgpilot_e2e_whole_data.sql"
+    call("exportservice", "Export", mid("exportservice", "Export"),
+         [{"connId": conn_id, "database": "postgres", "wholeDatabase": True,
+           "filePath": whole_data_path,
+           "options": {"batchRows": 100, "mode": "data"}}])
+    whole_data_text = open(whole_data_path, encoding="utf-8").read() if os.path.exists(whole_data_path) else ""
+    check("整库仅数据导出", "INSERT INTO" in whole_data_text
+          and "\nCREATE TABLE \"" not in whole_data_text
+          and "pg_catalog.setval" in whole_data_text, whole_data_text[:200])
+
     pv = call("schemaservice", "PreviewTableChanges", mid("schemaservice", "PreviewTableChanges"),
               [conn_id, "postgres", {
                   "schema": "public", "table": "e2e_users",
@@ -562,6 +600,42 @@ def main():
     types = call("schemaservice", "ListTypes", mid("schemaservice", "ListTypes"), [conn_id, "postgres"])
     check("Schema 用户类型列表", isinstance(types, list), str(types)[:150])
 
+    # ---- 角色与权限（只读） ----
+    psum = call("permissionservice", "GetPermissionSummary",
+                mid("permissionservice", "GetPermissionSummary"), [conn_id, "postgres"])
+    check("权限摘要", isinstance(psum, dict) and psum.get("currentUser")
+          and psum.get("databaseOwner") and isinstance(psum.get("currentRoles"), list), str(psum)[:260])
+    proles = call("permissionservice", "ListRoles",
+                  mid("permissionservice", "ListRoles"), [conn_id, "postgres"])
+    role_ok = next((r for r in (proles or []) if r.get("name") == "e2e_perm_role"), None)
+    check("权限角色列表", role_ok is not None and role_ok.get("login") is False, str(role_ok)[:200])
+    rel_grants = call("permissionservice", "ListGrants",
+                      mid("permissionservice", "ListGrants"),
+                      [conn_id, "postgres", {"scope": "relation", "search": "e2e_users",
+                                             "includeDefault": True, "offset": 0, "limit": 100}])
+    rel_items = rel_grants.get("items", []) if isinstance(rel_grants, dict) else []
+    explicit = [g for g in rel_items if g.get("grantee") == "e2e_perm_role"
+                and g.get("privilege") == "SELECT" and g.get("source") == "explicit"]
+    check("权限表级 ACL", len(explicit) == 1, str(rel_items)[:300])
+    schema_grants = call("permissionservice", "ListGrants",
+                         mid("permissionservice", "ListGrants"),
+                         [conn_id, "postgres", {"scope": "schema", "search": "public",
+                                                "includeDefault": True, "offset": 0, "limit": 100}])
+    check("权限 Schema ACL", isinstance(schema_grants, dict)
+          and isinstance(schema_grants.get("items"), list), str(schema_grants)[:220])
+    db_grants = call("permissionservice", "ListGrants",
+                     mid("permissionservice", "ListGrants"),
+                     [conn_id, "postgres", {"scope": "database", "includeDefault": True,
+                                            "offset": 0, "limit": 100}])
+    check("权限数据库 ACL", isinstance(db_grants, dict)
+          and isinstance(db_grants.get("items"), list), str(db_grants)[:220])
+    fn_grants = call("permissionservice", "ListGrants",
+                     mid("permissionservice", "ListGrants"),
+                     [conn_id, "postgres", {"scope": "function", "includeDefault": True,
+                                            "offset": 0, "limit": 100}])
+    check("权限函数 ACL", isinstance(fn_grants, dict)
+          and isinstance(fn_grants.get("items"), list), str(fn_grants)[:220])
+
     # ---- M10 大结果分页 ----
     p1 = call("sessionservice", "QueryPage", mid("sessionservice", "QueryPage"),
               [{"sessionId": sid, "sql": "SELECT * FROM e2e_pages ORDER BY id", "offset": 0, "limit": 200}])
@@ -580,7 +654,7 @@ def main():
 
     # ---- 清理 ----
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
-         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_schema_created; DROP TABLE IF EXISTS e2e_schema_renamed; DROP VIEW IF EXISTS e2e_view; DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv;", "maxRows": 10}])
+         [{"sessionId": sid, "sql": "DROP TABLE IF EXISTS e2e_schema_created; DROP TABLE IF EXISTS e2e_schema_renamed; DROP VIEW IF EXISTS e2e_view; DROP TABLE IF EXISTS e2e_users; DROP TABLE IF EXISTS e2e_nopk; DROP TABLE IF EXISTS e2e_pages; DROP TABLE IF EXISTS e2e_csv; DROP ROLE IF EXISTS e2e_perm_role;", "maxRows": 10}])
     call("sessionservice", "CloseSession", mid("sessionservice", "CloseSession"), [sid])
     call("connectionservice", "Disconnect", mid("connectionservice", "Disconnect"), [conn_id])
     call("connectionservice", "Delete", mid("connectionservice", "Delete"), [conn_id, True])

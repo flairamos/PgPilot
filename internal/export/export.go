@@ -19,12 +19,37 @@ import (
 	"github.com/pgpilot/pgpilot/internal/sqlsplit"
 )
 
+// ExportMode 导出内容模式。
+type ExportMode string
+
+const (
+	// ExportModeBoth 同时导出结构和数据（默认）。
+	ExportModeBoth ExportMode = "both"
+	// ExportModeSchema 仅导出结构。
+	ExportModeSchema ExportMode = "schema"
+	// ExportModeData 仅导出数据。
+	ExportModeData ExportMode = "data"
+)
+
 // Options 导出选项。
 type Options struct {
-	// IncludeCreateTable 是否前置 CREATE TABLE 语句。
+	// IncludeCreateTable 是否前置 CREATE TABLE 语句（仅 both 模式有效）。
 	IncludeCreateTable bool `json:"includeCreateTable"`
 	// BatchRows 每条 INSERT 包含的行数（0 = 默认 100）。
 	BatchRows int `json:"batchRows"`
+	// Mode 导出内容；空值按 both 处理，兼容旧调用。
+	Mode ExportMode `json:"mode"`
+}
+
+func (o Options) normalizedMode() (ExportMode, error) {
+	switch o.Mode {
+	case "", ExportModeBoth:
+		return ExportModeBoth, nil
+	case ExportModeSchema, ExportModeData:
+		return o.Mode, nil
+	default:
+		return "", &driver.ErrorInfo{Message: "未知的导出模式: " + string(o.Mode), Kind: "other"}
+	}
 }
 
 // Progress 导出/导入进度回调。total < 0 表示未知总量。
@@ -45,8 +70,87 @@ func quoteIdent(s string) string {
 
 // ExportTable 导出整表为 SQL 文件。
 func ExportTable(ctx context.Context, conn driver.Connection, schema, table, outPath string, opt Options, progress Progress) error {
+	mode, err := opt.normalizedMode()
+	if err != nil {
+		return err
+	}
+	if mode == ExportModeSchema {
+		return exportTableSchema(ctx, conn, schema, table, outPath)
+	}
 	tbl := quoteIdent(schema) + "." + quoteIdent(table)
-	return exportQuery(ctx, conn, "SELECT * FROM "+tbl, tbl, outPath, opt, progress)
+	var after func(*bufio.Writer) error
+	if mode == ExportModeData {
+		after = func(w *bufio.Writer) error {
+			return writeOwnedSequenceStates(ctx, conn, schema, table, w)
+		}
+	}
+	return exportQueryWithAfter(ctx, conn, "SELECT * FROM "+tbl, tbl, outPath, opt, progress, after)
+}
+
+// exportTableSchema 仅写出单表 DDL，不读取表数据。
+func exportTableSchema(ctx context.Context, conn driver.Connection, schema, table, outPath string) error {
+	if conn.Meta() == nil {
+		return &driver.ErrorInfo{Message: "当前连接不支持结构导出", Kind: "other"}
+	}
+	ddl, err := conn.Meta().DDL(ctx, schema, table)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(ddl) == "" {
+		return &driver.ErrorInfo{Message: "表结构为空", Kind: "other"}
+	}
+	f, err := os.Create(outPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	w := bufio.NewWriterSize(f, 256*1024)
+	if !strings.HasSuffix(ddl, "\n") {
+		ddl += "\n"
+	}
+	if _, err := w.WriteString(ddl); err != nil {
+		return err
+	}
+	return w.Flush()
+}
+
+// writeOwnedSequenceStates 为单表数据导出补充所属序列当前值。
+func writeOwnedSequenceStates(ctx context.Context, conn driver.Connection, schema, table string, w *bufio.Writer) error {
+	res, err := conn.Query(ctx, `
+		SELECT n.nspname, s.relname
+		FROM pg_class s
+		JOIN pg_namespace n ON n.oid = s.relnamespace
+		JOIN pg_depend d ON d.objid = s.oid
+		                 AND d.classid = 'pg_class'::regclass
+		                 AND d.refclassid = 'pg_class'::regclass
+		                 AND d.deptype IN ('a','i')
+		JOIN pg_class t ON t.oid = d.refobjid
+		JOIN pg_namespace tn ON tn.oid = t.relnamespace
+		WHERE s.relkind = 'S' AND tn.nspname = $1 AND t.relname = $2
+		ORDER BY n.nspname, s.relname`, []any{schema, table}, 1000)
+	if err != nil {
+		return err
+	}
+	for _, row := range res.Rows {
+		if len(row) < 2 || row[0] == nil || row[1] == nil {
+			continue
+		}
+		q := quoteIdent(*row[0]) + "." + quoteIdent(*row[1])
+		state, err := conn.Query(ctx, "SELECT last_value::text, is_called::text FROM "+q, nil, 1)
+		if err != nil || len(state.Rows) == 0 || len(state.Rows[0]) < 2 || state.Rows[0][0] == nil {
+			continue
+		}
+		last := *state.Rows[0][0]
+		called := ""
+		if state.Rows[0][1] != nil {
+			called = *state.Rows[0][1]
+		}
+		if called == "" {
+			called = "false"
+		}
+		fmt.Fprintf(w, "SELECT pg_catalog.setval(%s, %s, %s);\n", quoteLit(q), last, called)
+	}
+	return nil
 }
 
 // ExportQuery 将查询结果导出为 SQL 文件（targetTable 为 INSERT 的目标表名，
@@ -58,6 +162,17 @@ func ExportQuery(ctx context.Context, conn driver.Connection, sql, targetTable, 
 const exportFetchRows = 10000 // 每次游标 FETCH 的行数
 
 func exportQuery(ctx context.Context, conn driver.Connection, sql, targetTable, outPath string, opt Options, progress Progress) error {
+	return exportQueryWithAfter(ctx, conn, sql, targetTable, outPath, opt, progress, nil)
+}
+
+func exportQueryWithAfter(ctx context.Context, conn driver.Connection, sql, targetTable, outPath string, opt Options, progress Progress, after func(*bufio.Writer) error) error {
+	mode, err := opt.normalizedMode()
+	if err != nil {
+		return err
+	}
+	if mode == ExportModeSchema {
+		return &driver.ErrorInfo{Message: "查询导出不支持仅结构模式", Kind: "other"}
+	}
 	if opt.BatchRows <= 0 {
 		opt.BatchRows = 100
 	}
@@ -68,13 +183,15 @@ func exportQuery(ctx context.Context, conn driver.Connection, sql, targetTable, 
 	defer f.Close()
 	w := bufio.NewWriterSize(f, 256*1024)
 
-	if opt.IncludeCreateTable {
+	if mode == ExportModeBoth && opt.IncludeCreateTable {
 		if err := writeCreateTable(ctx, conn, sql, targetTable, w); err != nil {
 			return err
 		}
 	}
-	if _, err := w.WriteString("BEGIN;\n"); err != nil {
-		return err
+	if mode == ExportModeBoth {
+		if _, err := w.WriteString("BEGIN;\n"); err != nil {
+			return err
+		}
 	}
 
 	// 专用会话 + 事务 + 游标：流式读取，内存与表大小无关。
@@ -133,8 +250,15 @@ func exportQuery(ctx context.Context, conn driver.Connection, sql, targetTable, 
 	if err := sess.Commit(ctx); err != nil {
 		return err
 	}
-	if _, err := w.WriteString("COMMIT;\n"); err != nil {
-		return err
+	if mode == ExportModeBoth {
+		if _, err := w.WriteString("COMMIT;\n"); err != nil {
+			return err
+		}
+	}
+	if after != nil {
+		if err := after(w); err != nil {
+			return err
+		}
 	}
 	if err := w.Flush(); err != nil {
 		return err
