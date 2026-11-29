@@ -1,5 +1,6 @@
 <script lang="ts">
   // 执行历史面板（F-E09）：倒序展示、双击插入编辑器。
+  import { onMount } from 'svelte';
   import { t } from '../i18n/zh-cn';
   import { api, errText } from '../lib/api';
   import { toast } from '../stores/app.svelte';
@@ -13,19 +14,35 @@
   let entries = $state<HistoryEntry[]>([]);
   let loading = $state(true);
 
-  $effect(() => {
+  onMount(() => {
     void load();
   });
 
   async function load() {
     loading = true;
     try {
-      entries = await api.history(500);
+      // 后端只返回 SQL 预览；避免一次把 500 条完整脚本载入内存。
+      entries = (await api.history(500)) ?? [];
     } catch (e) {
+      entries = [];
       toast('error', errText(e));
     } finally {
       loading = false;
     }
+  }
+
+  async function insert(e: HistoryEntry) {
+    let sql = e.sql;
+    if (e.truncated) {
+      try {
+        const full = await api.historyEntry(e.id);
+        if (full?.sql) sql = full.sql;
+      } catch (err) {
+        toast('error', errText(err));
+        return;
+      }
+    }
+    onInsert(sql);
   }
 
   async function clear() {
@@ -37,6 +54,8 @@
     if (!ok) return;
     try {
       await api.clearHistory();
+      entries = [];
+      loading = false;
       await load();
     } catch (e) {
       toast('error', errText(e));
@@ -82,8 +101,8 @@
                 tabindex="0"
                 style="cursor: pointer"
                 title={i.history.insertToEditor}
-                ondblclick={() => onInsert(e.sql)}
-                onkeydown={(ev) => ev.key === 'Enter' && onInsert(e.sql)}
+                ondblclick={() => void insert(e)}
+                onkeydown={(ev) => ev.key === 'Enter' && void insert(e)}
               >
                 <td class="text-soft">{fmtTime(e.timestamp)}</td>
                 <td>{e.connName}{e.database ? `/${e.database}` : ''}</td>

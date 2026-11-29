@@ -13,6 +13,7 @@
  * @property {number} durationMs
  * @property {boolean} success
  * @property {string} [errorMsg]
+ * @property {boolean} [truncated]
  */
 
 // In interface mode, this file is likely to contain just comments.

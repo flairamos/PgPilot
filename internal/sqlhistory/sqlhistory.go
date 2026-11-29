@@ -18,6 +18,9 @@ import (
 // MaxEntries 历史保留上限。
 const MaxEntries = 5000
 
+// PreviewBytes 历史列表返回的 SQL 预览字节上限；完整 SQL 通过 Get 按需读取。
+const PreviewBytes = 512
+
 // Entry 一条执行历史。
 type Entry struct {
 	ID         int64  `json:"id"`
@@ -28,6 +31,7 @@ type Entry struct {
 	DurationMs int64  `json:"durationMs"`
 	Success    bool   `json:"success"`
 	ErrorMsg   string `json:"errorMsg,omitempty"`
+	Truncated  bool   `json:"truncated,omitempty"`
 }
 
 // Store 历史存储。
@@ -111,29 +115,50 @@ func (s *Store) trim() error {
 }
 
 // List 按时间倒序返回历史（limit<=0 表示 200）。
+// SQL 只返回前 PreviewBytes 字节，避免一次加载大量完整脚本；完整内容用 Get。
 func (s *Store) List(limit int) ([]Entry, error) {
 	if limit <= 0 {
 		limit = 200
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT id, ts, conn_name, database, sql_text, duration_ms, success, error_msg
-		FROM history ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := s.db.Query(`SELECT id, ts, conn_name, database,
+			substr(sql_text, 1, ?), duration_ms, success, error_msg,
+			(length(sql_text) > ?)
+		FROM history ORDER BY id DESC LIMIT ?`, PreviewBytes, PreviewBytes, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Entry
+	out := make([]Entry, 0, limit)
 	for rows.Next() {
 		var e Entry
-		var success int
-		if err := rows.Scan(&e.ID, &e.Timestamp, &e.ConnName, &e.Database, &e.SQL, &e.DurationMs, &success, &e.ErrorMsg); err != nil {
+		var success, truncated int
+		if err := rows.Scan(&e.ID, &e.Timestamp, &e.ConnName, &e.Database, &e.SQL,
+			&e.DurationMs, &success, &e.ErrorMsg, &truncated); err != nil {
 			return nil, err
 		}
 		e.Success = success != 0
+		e.Truncated = truncated != 0
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// Get 按 ID 返回一条完整历史。
+func (s *Store) Get(id int64) (*Entry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var e Entry
+	var success int
+	err := s.db.QueryRow(`SELECT id, ts, conn_name, database, sql_text, duration_ms, success, error_msg
+		FROM history WHERE id = ?`, id).
+		Scan(&e.ID, &e.Timestamp, &e.ConnName, &e.Database, &e.SQL, &e.DurationMs, &success, &e.ErrorMsg)
+	if err != nil {
+		return nil, err
+	}
+	e.Success = success != 0
+	return &e, nil
 }
 
 // Clear 清空全部历史。

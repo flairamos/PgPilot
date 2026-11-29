@@ -413,6 +413,7 @@ export interface RiskCheckResult {
 }
 
 export interface HistoryEntry {
+  truncated?: boolean;
   id: number;
   timestamp: number;
   connName: string;

@@ -144,6 +144,8 @@ export const api = {
   // 历史
   history: (limit: number): Promise<HistoryEntry[]> =>
     historyService.List(limit) as unknown as Promise<HistoryEntry[]>,
+  historyEntry: (id: number): Promise<HistoryEntry | null> =>
+    historyService.Get(id) as unknown as Promise<HistoryEntry | null>,
   clearHistory: (): Promise<void> => historyService.Clear(),
 
   // 导出导入

@@ -24,6 +24,15 @@ export function Clear() {
 }
 
 /**
+ * Get 返回一条完整历史（用于双击插入完整 SQL）。
+ * @param {number} id
+ * @returns {$CancellablePromise<sqlhistory$0.Entry | null>}
+ */
+export function Get(id) {
+    return $Call.ByID(1262120430, id);
+}
+
+/**
  * List 返回最近执行历史（倒序）。
  * @param {number} limit
  * @returns {$CancellablePromise<sqlhistory$0.Entry[] | null>}

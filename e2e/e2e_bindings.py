@@ -176,6 +176,18 @@ def main():
     hist = call("historyservice", "List", mid("historyservice", "List"), [5])
     check("历史已记录", isinstance(hist, list) and len(hist) >= 2 and any("SELECT 1 AS a" in h["sql"] for h in hist), str(hist)[:200])
 
+    big_sql = "SELECT '" + ("x" * 5000) + "' AS big_value"
+    call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
+         [{"sessionId": sid, "sql": big_sql, "maxRows": 1}])
+    hist_big = call("historyservice", "List", mid("historyservice", "List"), [10])
+    big_entry = next((h for h in (hist_big or []) if h.get("truncated") is True), None)
+    check("历史列表返回 SQL 预览", big_entry is not None and len(big_entry.get("sql", "")) <= 512,
+          str(big_entry)[:200])
+    if big_entry:
+        full_entry = call("historyservice", "Get", mid("historyservice", "Get"), [big_entry["id"]])
+        check("历史完整 SQL 按需读取", isinstance(full_entry, dict)
+              and len(full_entry.get("sql", "")) > 5000, str(full_entry)[:120])
+
     # 危险 SQL
     risk = call("sessionservice", "CheckDangerous", mid("sessionservice", "CheckDangerous"), ["UPDATE e2e_users SET name='x'"])
     check("危险 SQL 检测", risk.get("safe") is False and risk["risks"][0]["kind"] == "update_no_where", str(risk))
@@ -651,6 +663,11 @@ def main():
     bad_dml = call("sessionservice", "QueryPage", mid("sessionservice", "QueryPage"),
                    [{"sessionId": sid, "sql": "UPDATE e2e_pages SET id = id", "offset": 0, "limit": 20}])
     check("QueryPage 拒绝非 SELECT", "仅支持单条 SELECT" in str(bad_dml), str(bad_dml)[:160])
+
+    # ---- 历史清空 ----
+    call("historyservice", "Clear", mid("historyservice", "Clear"), [])
+    hist_empty = call("historyservice", "List", mid("historyservice", "List"), [5])
+    check("清空历史返回空数组", hist_empty == [], str(hist_empty)[:120])
 
     # ---- 清理 ----
     call("sessionservice", "ExecSQL", mid("sessionservice", "ExecSQL"),
