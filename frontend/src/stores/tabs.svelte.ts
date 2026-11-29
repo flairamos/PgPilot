@@ -354,10 +354,6 @@ export function initShortcuts(): void {
       e.preventDefault();
       e.stopPropagation();
       if (tabStore.activeId) void closeTab(tabStore.activeId);
-    } else if (key === 'h') {
-      e.preventDefault();
-      e.stopPropagation();
-      window.dispatchEvent(new CustomEvent('pgpilot:open-history'));
     } else if (key === 'p') {
       e.preventDefault();
       e.stopPropagation();

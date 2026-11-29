@@ -412,18 +412,6 @@ export interface RiskCheckResult {
   risks?: RiskItem[];
 }
 
-export interface HistoryEntry {
-  truncated?: boolean;
-  id: number;
-  timestamp: number;
-  connName: string;
-  database?: string;
-  sql: string;
-  durationMs: number;
-  success: boolean;
-  errorMsg?: string;
-}
-
 // 网格。
 export interface GridFilter {
   column: string;

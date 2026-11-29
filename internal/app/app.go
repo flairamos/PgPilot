@@ -26,7 +26,6 @@ const AppName = "PgPilot"
 type App struct {
 	ConnMgr  *connmgr.Manager
 	SessMgr  *session.Manager
-	History  *sqlhistory.Store
 	settings *Settings
 
 	mu     sync.Mutex
@@ -44,11 +43,9 @@ func New() (*App, error) {
 		return nil, fmt.Errorf("初始化连接配置失败: %w", err)
 	}
 	sm := session.NewManager()
-	hist, err := sqlhistory.Open()
-	if err != nil {
-		return nil, fmt.Errorf("初始化历史存储失败: %w", err)
-	}
-	a := &App{ConnMgr: cm, SessMgr: sm, History: hist, transientPw: map[string]string{}}
+	// 执行历史功能已关闭；启动时清理旧版本遗留的历史库。
+	_ = sqlhistory.PurgeLegacyHistory()
+	a := &App{ConnMgr: cm, SessMgr: sm, transientPw: map[string]string{}}
 	sm.SetStatusReporter(a.reportConnStatus)
 	a.settings = LoadSettings()
 	return a, nil
@@ -95,7 +92,6 @@ func (a *App) reportConnStatus(key session.ConnKey, status, message string) {
 // Shutdown 应用退出前的清理。
 func (a *App) Shutdown() {
 	a.SessMgr.Shutdown()
-	_ = a.History.Close()
 	a.transientMu.Lock()
 	a.transientPw = map[string]string{}
 	a.transientMu.Unlock()

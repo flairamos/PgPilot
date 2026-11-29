@@ -99,19 +99,9 @@ const run = async () => {
     ok('执行结果渲染', results.includes('one') && results.includes('greeting'), results.slice(0, 120));
     ok('耗时统计显示', results.includes('耗时'), results.slice(0, 200));
 
-    // 执行历史：清空后应显示空状态，不能卡在加载中。
-    await page.locator('.sql-container .toolbar button', { hasText: '执行历史' }).click();
-    await page.waitForTimeout(800);
-    const historyDialog = page.locator('.dialog', { hasText: '执行历史' });
-    ok('执行历史打开', (await historyDialog.count()) === 1);
-    await historyDialog.locator('.dialog-head button', { hasText: '清空历史' }).click();
-    await page.waitForTimeout(300);
-    await page.locator('.dialog-foot button', { hasText: '清空历史' }).last().click();
-    await page.waitForTimeout(1200);
-    const historyText = await historyDialog.innerText();
-    ok('清空历史后显示空状态', historyText.includes('暂无历史记录') && !historyText.includes('加载中'), historyText.slice(0, 220));
-    await historyDialog.locator('.dialog-head button', { hasText: '✕' }).click();
-    await page.waitForTimeout(300);
+    // 执行历史功能已关闭：入口不再存在。
+    ok('执行历史入口已移除',
+      (await page.locator('.sql-container .toolbar button', { hasText: '执行历史' }).count()) === 0);
 
     // 结果选区复制（F-R03）
     const firstCell = page.locator('.result-cell').first();

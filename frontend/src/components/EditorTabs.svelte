@@ -9,13 +9,11 @@
   import ResultsPanel from './ResultsPanel.svelte';
   import DataGrid from './DataGrid.svelte';
   import ObjectDetail from './ObjectDetail.svelte';
-  import HistoryPanel from './HistoryPanel.svelte';
   
   const i = $derived(t());
 
   let editorRefs = new Map<string, EditorApi>();
   let sqlEditorRef: any = $state();
-  let showHistory = $state(false);
   let resultsRef: { runExplain(sql: string, analyze: boolean): Promise<void> } | undefined = $state();
   let explainAnalyze = $state(true);
 
@@ -232,21 +230,17 @@
       const tab = activeTab();
       if (tab?.kind === 'sql' && tab.executing) void cancelExec(tab);
     };
-    const onHistory = () => (showHistory = true);
-
     window.addEventListener('pgpilot:run', onRun);
     window.addEventListener('pgpilot:run-all', onRunAll);
     window.addEventListener('pgpilot:format', onFormat);
     window.addEventListener('pgpilot:explain', onExplain);
     window.addEventListener('pgpilot:cancel', onCancel);
-    window.addEventListener('pgpilot:open-history', onHistory);
     return () => {
       window.removeEventListener('pgpilot:run', onRun);
       window.removeEventListener('pgpilot:run-all', onRunAll);
       window.removeEventListener('pgpilot:format', onFormat);
       window.removeEventListener('pgpilot:explain', onExplain);
       window.removeEventListener('pgpilot:cancel', onCancel);
-      window.removeEventListener('pgpilot:open-history', onHistory);
     };
   });
 
@@ -320,7 +314,6 @@
         </label>
         <span class="sep" />
         <button class="small" onclick={() => void doFormat(active)}>{i.editor.format}</button>
-        <button class="small" onclick={() => (showHistory = true)}>{i.editor.history}</button>
         {#if active.session}
           <span class="sep" />
           {#if active.session.autoCommit}
@@ -415,17 +408,6 @@
     />
   {/if}
 </div>
-
-{#if showHistory}
-  <HistoryPanel
-    onInsert={(sql) => {
-      const at = activeTab();
-      if (at?.kind === 'sql') editorRefs.get(at.id)?.insertText(sql);
-      showHistory = false;
-    }}
-    onClose={() => (showHistory = false)}
-  />
-{/if}
 
 <style>
   .editor-area {

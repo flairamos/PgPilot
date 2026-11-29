@@ -8,7 +8,6 @@ import (
 
 	"github.com/pgpilot/pgpilot/internal/driver"
 	"github.com/pgpilot/pgpilot/internal/session"
-	"github.com/pgpilot/pgpilot/internal/sqlhistory"
 	"github.com/pgpilot/pgpilot/internal/sqlsplit"
 )
 
@@ -128,40 +127,15 @@ func (s *SessionService) ExecSQL(req ExecRequest) (*ExecResultSummary, error) {
 		maxRows = s.a.GetSettings().MaxRows
 	}
 
-	connView, _ := s.a.ConnMgr.Get(ms.Key.ConnID)
-	connName := connView.Name
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	start := time.Now()
 	res, execErr := ms.Inner.Exec(ctx, req.SQL, maxRows, func(sr driver.StatementResult) {
 		// 逐条推送（F-R01 多结果子标签）。
 		s.a.emit("pgpilot:statement", StatementEvent{
 			SessionID: req.SessionID,
 			Statement: sr,
 		})
-	})
-	duration := time.Since(start).Milliseconds()
-
-	// 写执行历史。
-	errMsg := ""
-	success := true
-	if execErr != nil {
-		success = false
-		errMsg = execErr.Error()
-	} else {
-		for _, st := range res.Statements {
-			if st.Error != nil {
-				success = false
-				errMsg = st.Error.Message
-				break
-			}
-		}
-	}
-	_ = s.a.History.Add(sqlhistory.Entry{
-		Timestamp: time.Now().UnixMilli(), ConnName: connName, Database: ms.Key.Database,
-		SQL: req.SQL, DurationMs: duration, Success: success, ErrorMsg: errMsg,
 	})
 
 	if execErr != nil {

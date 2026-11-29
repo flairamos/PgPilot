@@ -210,7 +210,6 @@ export const zh = {
     format: '格式化 (Ctrl+Shift+F)',
     explain: '执行计划 (Ctrl+E)',
     explainAnalyze: 'ANALYZE',
-    history: '执行历史 (Ctrl+H)',
     timeoutLabel: '超时',
     timeoutInherit: '继承连接设置',
     timeoutOff: '不限制',
@@ -433,21 +432,7 @@ export const zh = {
     toggleTree: '树视图',
     toggleText: '文本视图',
   },
-  // 历史/搜索/设置
-  history: {
-    title: '执行历史',
-    time: '时间',
-    conn: '连接',
-    sql: 'SQL',
-    duration: '耗时',
-    status: '状态',
-    success: '成功',
-    failed: '失败',
-    clear: '清空历史',
-    clearConfirm: '确定清空全部执行历史吗？此操作不可撤销。',
-    empty: '暂无历史记录',
-    insertToEditor: '双击插入编辑器',
-  },
+  // 搜索/设置
   quickSearch: {
     placeholder: '搜索表 / 视图 / 函数…（Ctrl+P）',
     empty: '无匹配对象',

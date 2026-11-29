@@ -3,7 +3,6 @@
 import * as connService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/connectionservice';
 import * as treeService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/treeservice';
 import * as sessionService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/sessionservice';
-import * as historyService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/historyservice';
 import * as exportService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/exportservice';
 import * as csvService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/csvservice';
 import * as schemaService from '../../bindings/github.com/pgpilot/pgpilot/internal/app/schemaservice';
@@ -16,7 +15,7 @@ import type {
   CsvExportRequest, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
   DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
   ExecResultSummary, ExplainRoot, ExportRequest, FileFilter,
-  GridFilter, HistoryEntry, ImportPreview, ImportReport, RiskCheckResult,
+  GridFilter, ImportPreview, ImportReport, RiskCheckResult,
   PageQueryRequest, PageQueryResult, SearchObject, SessionInfo, Settings, TableChangePreview,
   TableChangeReport, TableChangeRequest,
   TableStructure, TestResult, TypeInfo, ValueCount,
@@ -142,11 +141,6 @@ export const api = {
     sessionService.StatementAt(sql, cursorOffset) as unknown as Promise<string>,
 
   // 历史
-  history: (limit: number): Promise<HistoryEntry[]> =>
-    historyService.List(limit) as unknown as Promise<HistoryEntry[]>,
-  historyEntry: (id: number): Promise<HistoryEntry | null> =>
-    historyService.Get(id) as unknown as Promise<HistoryEntry | null>,
-  clearHistory: (): Promise<void> => historyService.Clear(),
 
   // 导出导入
   exportSQL: (req: ExportRequest): Promise<number> => exportService.Export(req as never),

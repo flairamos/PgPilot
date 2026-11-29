@@ -7,7 +7,6 @@ import * as CSVService from "./csvservice.js";
 import * as ConnectionService from "./connectionservice.js";
 import * as DialogService from "./dialogservice.js";
 import * as ExportService from "./exportservice.js";
-import * as HistoryService from "./historyservice.js";
 import * as PermissionService from "./permissionservice.js";
 import * as SchemaService from "./schemaservice.js";
 import * as SessionService from "./sessionservice.js";
@@ -18,7 +17,6 @@ export {
     ConnectionService,
     DialogService,
     ExportService,
-    HistoryService,
     PermissionService,
     SchemaService,
     SessionService,

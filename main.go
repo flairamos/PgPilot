@@ -57,7 +57,6 @@ func main() {
 			application.NewService(app.NewConnectionService(core)),
 			application.NewService(app.NewTreeService(core)),
 			application.NewService(app.NewSessionService(core)),
-			application.NewService(app.NewHistoryService(core)),
 			application.NewService(app.NewExportService(core)),
 			application.NewService(app.NewCSVService(core)),
 			application.NewService(app.NewSchemaService(core)),
