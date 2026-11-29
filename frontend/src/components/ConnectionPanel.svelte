@@ -5,6 +5,7 @@
   import { connStore, connColor, connectConn, disconnectConn, openDatabase, refreshConns } from '../stores/conn.svelte';
   import { createSqlTab } from '../stores/tabs.svelte';
   import { toast } from '../stores/app.svelte';
+  import { confirmAction } from '../stores/confirm.svelte';
   import ContextMenu from './ContextMenu.svelte';
   import ConnDialog from './ConnDialog.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -227,8 +228,20 @@
         {
           label: i.conn.deleteGroup, danger: true,
           action: () => {
-            if (!window.confirm(`确定删除分组「${g}」吗？组内连接将移入未分组。`)) return;
-            void api.deleteGroup(g).then(refresh).catch((e) => toast('error', errText(e)));
+            void (async () => {
+              const ok = await confirmAction({
+                title: i.conn.deleteGroup,
+                body: i.conn.deleteGroupConfirm.replace('{name}', g),
+                confirmText: i.conn.deleteGroup,
+              });
+              if (!ok) return;
+              try {
+                await api.deleteGroup(g);
+                await refresh();
+              } catch (e) {
+                toast('error', errText(e));
+              }
+            })();
           },
         },
       ],

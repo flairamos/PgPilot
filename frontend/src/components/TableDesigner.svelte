@@ -3,6 +3,7 @@
   import { t } from '../i18n/zh-cn';
   import { api, errText } from '../lib/api';
   import { toast } from '../stores/app.svelte';
+  import { confirmAction } from '../stores/confirm.svelte';
   import type {
     ColumnChange, ConstraintChange, IndexChange, TableChangePreview,
     TableChangeRequest, TableStructure, TypeInfo,
@@ -111,20 +112,43 @@
     }];
   }
 
-  function removeNewColumn(key: number) {
-    cols = cols.filter((c) => c.key !== key);
+  async function removeColumn(c: DraftCol) {
+    const ok = await confirmAction({
+      title: i.schema.remove,
+      body: i.schema.removeColumnConfirm.replace('{name}', c.name),
+      confirmText: i.common.delete,
+    });
+    if (ok) c.removed = true;
   }
 
-  function toggleDropIndex(name: string) {
-    dropIndexes = dropIndexes.includes(name)
-      ? dropIndexes.filter((n) => n !== name)
-      : [...dropIndexes, name];
+  async function removeNewColumn(c: DraftCol) {
+    const ok = await confirmAction({
+      title: i.schema.drop,
+      body: i.schema.removeNewColumnConfirm.replace('{name}', c.name || '未命名'),
+      confirmText: i.common.delete,
+    });
+    if (!ok) return;
+    cols = cols.filter((x) => x.key !== c.key);
   }
 
-  function toggleDropConstraint(name: string) {
-    dropConstraints = dropConstraints.includes(name)
-      ? dropConstraints.filter((n) => n !== name)
-      : [...dropConstraints, name];
+  async function markDropIndex(name: string) {
+    if (dropIndexes.includes(name)) return;
+    const ok = await confirmAction({
+      title: i.schema.drop,
+      body: i.schema.dropIndexConfirm.replace('{name}', name),
+      confirmText: i.common.delete,
+    });
+    if (ok) dropIndexes = [...dropIndexes, name];
+  }
+
+  async function markDropConstraint(name: string) {
+    if (dropConstraints.includes(name)) return;
+    const ok = await confirmAction({
+      title: i.schema.drop,
+      body: i.schema.dropConstraintConfirm.replace('{name}', name),
+      confirmText: i.common.delete,
+    });
+    if (ok) dropConstraints = [...dropConstraints, name];
   }
 
   function indexHasConstraint(name: string): boolean {
@@ -235,7 +259,14 @@
   async function doApply() {
     const req = buildRequest();
     if (!req) return;
-    if (preview?.destructive && !window.confirm(i.schema.confirmDestructive)) return;
+    if (preview?.destructive) {
+      const ok = await confirmAction({
+        title: i.common.deleteConfirmTitle,
+        body: i.schema.confirmDestructive,
+        confirmText: i.common.confirm,
+      });
+      if (!ok) return;
+    }
     busy = true;
     error = '';
     try {
@@ -327,12 +358,12 @@
               <td>
                 {#if structure.editable && !c.removed}
                   {#if c.original}
-                    <button class="ghost small" onclick={() => (c.removed = true)} disabled={busy}>{i.schema.remove}</button>
+                    <button class="ghost small" onclick={() => void removeColumn(c)} disabled={busy}>{i.schema.remove}</button>
                   {:else}
-                    <button class="ghost small" onclick={() => removeNewColumn(c.key)} disabled={busy}>{i.schema.drop}</button>
+                    <button class="ghost small" onclick={() => void removeNewColumn(c)} disabled={busy}>{i.schema.drop}</button>
                   {/if}
                 {:else if c.removed}
-                  <button class="ghost small" onclick={() => (c.removed = false)} disabled={busy}>{i.schema.undo}</button>
+                  <span class="text-faint">{i.schema.markedDeleted}</span>
                 {/if}
               </td>
             </tr>
@@ -359,9 +390,11 @@
               <td class="text-soft mono def-cell" title={ix.definition}>{ix.definition}</td>
               <td>
                 {#if structure.editable && !ix.isPrimary && !indexHasConstraint(ix.name)}
-                  <button class="ghost small" onclick={() => toggleDropIndex(ix.name)} disabled={busy}>
-                    {dropIndexes.includes(ix.name) ? i.schema.undo : i.schema.drop}
-                  </button>
+                  {#if dropIndexes.includes(ix.name)}
+                    <span class="text-faint">{i.schema.markedDeleted}</span>
+                  {:else}
+                    <button class="ghost small" onclick={() => void markDropIndex(ix.name)} disabled={busy}>{i.schema.drop}</button>
+                  {/if}
                 {/if}
               </td>
             </tr>
@@ -397,9 +430,11 @@
               <td class="mono">{(c.columns ?? []).join(', ')}{c.foreignTable ? ` → ${c.foreignTable}` : ''}</td>
               <td>
                 {#if structure.editable}
-                  <button class="ghost small" onclick={() => toggleDropConstraint(c.name)} disabled={busy}>
-                    {dropConstraints.includes(c.name) ? i.schema.undo : i.schema.drop}
-                  </button>
+                  {#if dropConstraints.includes(c.name)}
+                    <span class="text-faint">{i.schema.markedDeleted}</span>
+                  {:else}
+                    <button class="ghost small" onclick={() => void markDropConstraint(c.name)} disabled={busy}>{i.schema.drop}</button>
+                  {/if}
                 {/if}
               </td>
             </tr>

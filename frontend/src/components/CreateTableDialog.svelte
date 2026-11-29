@@ -3,6 +3,7 @@
   import { t } from '../i18n/zh-cn';
   import { api, errText } from '../lib/api';
   import { toast } from '../stores/app.svelte';
+  import { confirmAction } from '../stores/confirm.svelte';
   import type { TableChangePreview, TableChangeRequest, TypeInfo } from '../lib/types';
 
   const i = $derived(t());
@@ -51,6 +52,16 @@
 
   function addCol() {
     cols = [...cols, { key: nextKey++, name: '', type: 'text', nullable: true, def: '', comment: '', pk: false }];
+  }
+
+  async function removeCol(c: Col) {
+    const ok = await confirmAction({
+      title: i.schema.drop,
+      body: i.schema.removeNewColumnConfirm.replace('{name}', c.name || '未命名'),
+      confirmText: i.common.delete,
+    });
+    if (!ok) return;
+    cols = cols.filter((x) => x.key !== c.key);
   }
 
   function buildRequest(): TableChangeRequest | null {
@@ -153,7 +164,7 @@
               <td><input class="cell-input" bind:value={c.comment} disabled={busy} /></td>
               <td>
                 <button class="ghost small" disabled={busy || cols.length <= 1}
-                  onclick={() => (cols = cols.filter((x) => x.key !== c.key))}>✕</button>
+                  onclick={() => void removeCol(c)} title={i.common.delete}>✕</button>
               </td>
             </tr>
           {/each}

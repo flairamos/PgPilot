@@ -12,6 +12,7 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import QuickSearch from './components/QuickSearch.svelte';
   import TransferDialog from './components/TransferDialog.svelte';
+  import ConfirmHost from './components/ConfirmHost.svelte';
   import type { TransferPreset } from './lib/types';
 
   const i = $derived(t());
@@ -138,6 +139,7 @@
   {#if transferPreset}
     <TransferDialog preset={transferPreset} onClose={() => (transferPreset = null)} />
   {/if}
+  <ConfirmHost />
 </div>
 
 <style>

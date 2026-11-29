@@ -1,6 +1,7 @@
 <script lang="ts">
   // 对象浏览器树（F-T01~T10）：惰性加载、过滤、右键操作、新建库/Schema。
   import { t } from '../i18n/zh-cn';
+  import { confirmAction } from '../stores/confirm.svelte';
   import { api, errText } from '../lib/api';
   import { connStore, openDatabase } from '../stores/conn.svelte';
   import { createSqlTab, createGridTab, createDetailTab } from '../stores/tabs.svelte';
@@ -451,12 +452,22 @@
   }
 
   async function truncateTable(n: TreeNode) {
-    if (!window.confirm(i.tree.truncateConfirm.replace('{name}', n.table ?? ''))) return;
+    const ok = await confirmAction({
+      title: i.tree.truncateTable,
+      body: i.tree.truncateConfirm.replace('{name}', n.table ?? ''),
+      confirmText: i.tree.truncateTable,
+    });
+    if (!ok) return;
     await applyTableOp(n, { truncate: true }, `${n.table} 已清空`);
   }
 
   async function dropTable(n: TreeNode) {
-    if (!window.confirm(i.tree.dropConfirm.replace('{name}', n.table ?? ''))) return;
+    const ok = await confirmAction({
+      title: i.tree.dropTable,
+      body: i.tree.dropConfirm.replace('{name}', n.table ?? ''),
+      confirmText: i.tree.dropTable,
+    });
+    if (!ok) return;
     await applyTableOp(n, { dropTable: true }, `${n.table} 已删除`);
   }
 

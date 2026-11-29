@@ -310,9 +310,7 @@ const run = async () => {
     await page.locator('.tab.active .tab-close').click();
     await page.waitForTimeout(500);
     ok('未提交变更关闭保护', (await page.locator('.tab').count()) === tabsBefore);
-    const revert = page.locator('.grid-panel button', { hasText: '撤销变更' });
-    if ((await revert.count()) > 0) await revert.click();
-    await page.waitForTimeout(800);
+    ok('删除/变更不提供撤销入口', (await page.locator('.grid-panel button', { hasText: '撤销变更' }).count()) === 0);
 
     // 网格编辑 → 暂存 → 提交。
     const firstRow = page.locator('.grid-table tbody tr').first();
@@ -335,6 +333,21 @@ const run = async () => {
         const value = await page.locator('.grid-table tbody tr').first().locator('td.cell').nth(1).innerText();
         ok('网格编辑提交', value.includes('edited_name'), value);
       }
+    }
+
+    // 网格行删除：先弹确认；取消后行保留。
+    const gridFirstRow = page.locator('.grid-panel .grid-table tbody tr').first();
+    const gridDelete = gridFirstRow.locator('button[title="删除行"]');
+    if ((await gridDelete.count()) > 0) {
+      const beforeRows = await page.locator('.grid-panel .grid-table tbody tr').count();
+      await gridFirstRow.hover();
+      await gridDelete.click();
+      await page.waitForTimeout(300);
+      const delConfirm = await page.locator('.dialog').last().innerText().catch(() => '');
+      ok('网格删除行弹出确认', delConfirm.includes('确定删除'), delConfirm.slice(0, 140));
+      await page.locator('.dialog').last().locator('.dialog-foot button', { hasText: '取消' }).click();
+      await page.waitForTimeout(300);
+      ok('取消删除行仍保留', (await page.locator('.grid-panel .grid-table tbody tr').count()) === beforeRows);
     }
 
     // M9：数据网格入口 → 表设计器 → 新增列 → 预览 → 应用。
@@ -390,6 +403,29 @@ const run = async () => {
           await page.waitForTimeout(2200);
           const designer2 = await page.locator('.table-designer').innerText().catch(() => '');
           ok('索引/约束应用变更', designer2.includes(`ui_ix_${suffix}`) && designer2.includes(`ui_ck_${suffix}`), designer2.slice(0, 240));
+
+          // 删除按钮必须先确认；确认后只显示待删除，不提供撤销入口。
+          const idxSection = page.locator('.table-designer section').nth(1);
+          const idxDelete = idxSection.locator('tbody tr').filter({ hasText: `ui_ix_${suffix}` })
+            .locator('button', { hasText: '删除' }).first();
+          if ((await idxDelete.count()) > 0) {
+            await idxDelete.click();
+            await page.waitForTimeout(300);
+            const confirmText = await page.locator('.dialog').last().innerText().catch(() => '');
+            ok('索引删除弹出确认', confirmText.includes('确定删除索引'), confirmText.slice(0, 160));
+            const cancel = page.locator('.dialog').last().locator('.dialog-foot button', { hasText: '取消' });
+            await cancel.click();
+            await page.waitForTimeout(200);
+            const idxStill = await idxSection.innerText();
+            ok('取消删除索引仍保留', idxStill.includes(`ui_ix_${suffix}`), idxStill.slice(0, 180));
+
+            await idxDelete.click();
+            await page.waitForTimeout(300);
+            await page.locator('.dialog').last().locator('.dialog-foot button', { hasText: '删除' }).last().click();
+            await page.waitForTimeout(300);
+            const idxAfter = await idxSection.innerText();
+            ok('确认删除索引后不可撤销', idxAfter.includes('待删除') && !idxAfter.includes('撤销'), idxAfter.slice(0, 180));
+          }
         }
 
         const dataTab = page.locator('.mini-tabs button', { hasText: '数据' });
@@ -405,7 +441,8 @@ const run = async () => {
             await page.locator('.table-data-view button', { hasText: '查询' }).first().click();
             await page.waitForTimeout(1200);
             const filteredFoot = await page.locator('.table-data-view .vfoot').innerText().catch(() => '');
-            ok('表数据页 WHERE 过滤', /已加载\s*3/.test(filteredFoot), filteredFoot);
+            // 1,2,200,201 + 已提交的粘贴行 300；id > 1 命中 4 行。
+            ok('表数据页 WHERE 过滤', /已加载\s*4/.test(filteredFoot), filteredFoot);
           }
           const infoTab = page.locator('.mini-tabs button', { hasText: '信息' });
           if ((await infoTab.count()) > 0) {
@@ -443,6 +480,18 @@ const run = async () => {
             await newTable.first().click();
             await page.waitForTimeout(400);
             const dlg = page.locator('.dialog').last();
+            const draftRows = dlg.locator('tbody tr');
+            const draftBefore = await draftRows.count();
+            const draftRemove = draftRows.last().locator('button');
+            if ((await draftRemove.count()) > 0) {
+              await draftRemove.click();
+              await page.waitForTimeout(300);
+              const draftConfirm = await page.locator('.dialog').last().innerText().catch(() => '');
+              ok('新建表删除列弹出确认', draftConfirm.includes('确定删除新增列'), draftConfirm.slice(0, 150));
+              await page.locator('.dialog').last().locator('.dialog-foot button', { hasText: '取消' }).click();
+              await page.waitForTimeout(300);
+              ok('取消删除新增列仍保留', (await draftRows.count()) === draftBefore);
+            }
             const tableName = 'ui_created_' + Date.now().toString(36);
             await dlg.locator('input').first().fill(tableName);
             await dlg.locator('.dialog-foot button', { hasText: '创建' }).click();

@@ -3,6 +3,7 @@
   import { t } from '../i18n/zh-cn';
   import { api, errText } from '../lib/api';
   import { toast } from '../stores/app.svelte';
+  import { confirmAction } from '../stores/confirm.svelte';
   import type { HistoryEntry } from '../lib/types';
 
   const i = $derived(t());
@@ -28,7 +29,12 @@
   }
 
   async function clear() {
-    if (!window.confirm('确定清空全部执行历史吗？')) return;
+    const ok = await confirmAction({
+      title: i.history.clear,
+      body: i.history.clearConfirm,
+      confirmText: i.history.clear,
+    });
+    if (!ok) return;
     try {
       await api.clearHistory();
       await load();

@@ -3,6 +3,7 @@
   // 浏览/排序/筛选（SQL 重查）、编辑暂存、提交回滚（F-G01~G08）。
   import { onMount } from 'svelte';
   import { t } from '../i18n/zh-cn';
+  import { confirmAction } from '../stores/confirm.svelte';
   import { tabStore, createDetailTab } from '../stores/tabs.svelte';
   import { api, errText } from '../lib/api';
   import { appState, toast } from '../stores/app.svelte';
@@ -292,24 +293,17 @@
       : { value: null, touched: true };
   }
 
-  function deleteSelectedRow(rowIdx: number) {
+  async function deleteSelectedRow(rowIdx: number) {
     if (!editable || !browse) return;
-    if (!window.confirm(i.grid.deleteRowConfirm.replace('{n}', '1'))) return;
+    const ok = await confirmAction({
+      title: i.grid.deleteRow,
+      body: i.grid.deleteRowConfirm.replace('{n}', '1'),
+      confirmText: i.common.delete,
+    });
+    if (!ok) return;
     const key = rowKey(rowIdx);
     if (!key) return;
     pendingDeletes.push({ key, rowIdx });
-  }
-
-  function undoAll() {
-    pendingDeletes = [];
-    pendingUpdates = [];
-    pendingInserts = [];
-    failedCell = null;
-    failedDelete = null;
-    failedInsert = null;
-    page = 0;
-    knownTotal = -1;
-    void load();
   }
 
   // ---- 提交（F-G06）----
@@ -471,11 +465,16 @@
     }
   }
 
-  function deleteSelectedRows() {
+  async function deleteSelectedRows() {
     if (!editable || !browse) return;
     const idxs = [...selectedRows].sort((a, b) => a - b);
     if (!idxs.length) return;
-    if (!window.confirm(i.grid.deleteRowConfirm.replace('{n}', String(idxs.length)))) return;
+    const ok = await confirmAction({
+      title: i.grid.deleteRow,
+      body: i.grid.deleteRowConfirm.replace('{n}', String(idxs.length)),
+      confirmText: i.common.delete,
+    });
+    if (!ok) return;
     for (const idx of idxs) {
       if (pendingDeletes.some((d) => d.rowIdx === idx)) continue;
       const key = rowKey(idx);
@@ -635,7 +634,7 @@
       <button class="small" onclick={() => void pasteFromClipboard()} title="从 Excel/TSV 粘贴">{i.grid.paste}</button>
       {#if selectedRows.size}
         <button class="small" onclick={() => void copySelectedRows()}>{i.grid.copySelected}</button>
-        <button class="small" onclick={deleteSelectedRows}>{i.grid.deleteSelected.replace('{n}', String(selectedRows.size))}</button>
+        <button class="small" onclick={() => void deleteSelectedRows()}>{i.grid.deleteSelected.replace('{n}', String(selectedRows.size))}</button>
         <button class="ghost small" onclick={() => (selectedRows = new Set())}>{i.grid.clearSelection}</button>
       {/if}
       <span class="sep" />
@@ -643,7 +642,6 @@
         <button class="primary small" onclick={() => void submitChanges()} disabled={submitting}>
           {i.grid.submit} ({pendingCount})
         </button>
-        <button class="small" onclick={undoAll}>{i.grid.revert}</button>
         <span class="badge dml">{i.grid.uncommittedChanges.replace('{n}', String(pendingCount))}</span>
       {/if}
     {:else}
@@ -759,7 +757,7 @@
                   {browse.offset + ri + 1}
                   {#if editable}
                     <div class="row-actions">
-                      <button class="ghost" title={i.grid.deleteRow} onclick={() => deleteSelectedRow(ri)}>🗑</button>
+                      <button class="ghost" title={i.grid.deleteRow} onclick={() => void deleteSelectedRow(ri)}>🗑</button>
                     </div>
                   {/if}
                 </td>
