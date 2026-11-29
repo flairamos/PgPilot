@@ -9,18 +9,6 @@
  * @property {string} database
  */
 
-/**
- * DraftTab 是一个标签页的本地草稿（防崩溃丢失）。
- * @typedef {Object} DraftTab
- * @property {string} id
- * @property {string} title
- * @property {string} [connId]
- * @property {string} [database]
- * @property {string} content
- * @property {boolean} [active]
- * @property {number} order
- */
-
 // In interface mode, this file is likely to contain just comments.
 // We add a dummy export statement to ensure it is recognised as an ES module.
 export {};

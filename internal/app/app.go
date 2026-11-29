@@ -43,8 +43,9 @@ func New() (*App, error) {
 		return nil, fmt.Errorf("初始化连接配置失败: %w", err)
 	}
 	sm := session.NewManager()
-	// 执行历史功能已关闭；启动时清理旧版本遗留的历史库。
+	// 执行历史、自动恢复草稿功能已关闭；启动时清理旧数据。
 	_ = sqlhistory.PurgeLegacyHistory()
+	_ = session.PurgeDrafts()
 	a := &App{ConnMgr: cm, SessMgr: sm, transientPw: map[string]string{}}
 	sm.SetStatusReporter(a.reportConnStatus)
 	a.settings = LoadSettings()
@@ -245,12 +246,6 @@ func (a *App) ReportConnIssue(key session.ConnKey, message string) {
 
 // FormatSQL 格式化 SQL（F-E08）。
 func (a *App) FormatSQL(sql string) string { return sqlfmt.Format(sql) }
-
-// SaveDrafts 保存标签页草稿（F-E10）。
-func (a *App) SaveDrafts(tabs []session.DraftTab) error { return session.SaveDrafts(tabs) }
-
-// LoadDrafts 读取标签页草稿（F-E10）。
-func (a *App) LoadDrafts() ([]session.DraftTab, error) { return session.LoadDrafts() }
 
 // ServiceName 实现 Wails Service 接口（可选）。
 func (a *App) ServiceName() string { return AppName }

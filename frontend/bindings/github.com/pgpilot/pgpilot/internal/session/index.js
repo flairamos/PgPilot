@@ -8,8 +8,3 @@ import * as $models from "./models.js";
  * ConnKey 标识一个已打开的连接（连接配置 × 数据库）。
  * @typedef {$models.ConnKey} ConnKey
  */
-
-/**
- * DraftTab 是一个标签页的本地草稿（防崩溃丢失）。
- * @typedef {$models.DraftTab} DraftTab
- */

@@ -2,7 +2,7 @@
   // 标签页容器（F-E01）：SQL 编辑器 + 结果面板 / 数据网格 / 对象详情。
   import { t } from '../i18n/zh-cn';
   import { api, errText } from '../lib/api';
-  import { tabStore, activeTab, closeTab, finishExecution, updateContent, scheduleSaveDrafts, type EditorTab } from '../stores/tabs.svelte';
+  import { tabStore, activeTab, closeTab, finishExecution, updateContent, type EditorTab } from '../stores/tabs.svelte';
   import { appState, toast } from '../stores/app.svelte';
   import { connStore } from '../stores/conn.svelte';
   import SqlEditor from './SqlEditor.svelte';
@@ -100,7 +100,6 @@
       toast('error', errText(e), 8000);
       finishExecution(tab.id);
     }
-    void scheduleSaveDrafts();
   }
 
   function riskKindText(kind: string, target: string): string {

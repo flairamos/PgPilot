@@ -733,12 +733,3 @@ export interface Settings {
 }
 
 // 草稿。
-export interface DraftTab {
-  id: string;
-  title: string;
-  connId?: string;
-  database?: string;
-  content: string;
-  active?: boolean;
-  order: number;
-}

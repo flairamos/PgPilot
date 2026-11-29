@@ -244,74 +244,7 @@ export function finishExecution(id: string, statements?: StatementResult[]): voi
   tab.executing = false;
 }
 
-// saveDrafts 保存全部 SQL 标签页草稿（防崩溃，F-E10）。
-let draftTimer: ReturnType<typeof setTimeout> | null = null;
-export function scheduleSaveDrafts(): void {
-  if (draftTimer) clearTimeout(draftTimer);
-  draftTimer = setTimeout(async () => {
-    const drafts = tabStore.tabs
-      .filter((t) => t.kind === 'sql')
-      .map((t, i) => ({
-        id: t.id,
-        title: t.title,
-        connId: t.session?.connId ?? t.grid?.connId ?? '',
-        database: t.session?.database ?? t.grid?.database ?? '',
-        content: t.content,
-        active: t.id === tabStore.activeId,
-        order: i,
-      }));
-    try {
-      await api.saveDrafts(drafts);
-    } catch (e) {
-      console.error('保存草稿失败', errText(e));
-    }
-  }, 800);
-}
-
-// restoreDrafts 启动时恢复草稿标签页。
-export async function restoreDrafts(): Promise<void> {
-  try {
-    const drafts = await api.loadDrafts();
-    if (!drafts || drafts.length === 0) return;
-    for (const d of drafts.sort((a, b) => a.order - b.order)) {
-      if (!d.connId || !d.database) continue;
-      const tab: EditorTab = {
-        id: newId(),
-        kind: 'sql',
-        title: d.title || `${d.database}`,
-        content: d.content,
-        dirty: false,
-        executing: false,
-        resultGroups: [],
-        activeGroup: -1,
-        pendingGroup: [],
-        timeoutOverride: null,
-        // 会话懒创建：首次执行/使用时若无会话则提示重连。
-        sessionId: undefined,
-        session: { id: '', connId: d.connId, database: d.database, connName: d.title, color: '', autoCommit: true, inTx: false },
-      };
-      tabStore.tabs.push(tab);
-      if (d.active) tabStore.activeId = tab.id;
-    }
-    // 尝试重建会话（连接可能未打开；失败静默）。
-    for (const tab of tabStore.tabs) {
-      if (tab.kind === 'sql' && !tab.sessionId && tab.session) {
-        try {
-          await api.openDatabase(tab.session.connId, tab.session.database);
-          const s = await api.createSession(tab.session.connId, tab.session.database);
-          tab.sessionId = s.id;
-          tab.session = s;
-        } catch {
-          // 保持草稿态；用户执行时提示重连。
-        }
-      }
-    }
-  } catch (e) {
-    console.error('恢复草稿失败', errText(e));
-  }
-}
-
-// ensureSession 确保标签页有会话（草稿恢复后的懒连接）。
+// ensureSession 确保标签页有会话。
 export async function ensureSession(tab: EditorTab): Promise<boolean> {
   if (tab.sessionId) return true;
   if (!tab.session) return false;

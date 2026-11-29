@@ -49,14 +49,6 @@ export function GetSettings() {
 }
 
 /**
- * LoadDrafts 读取标签页草稿（F-E10）。
- * @returns {$CancellablePromise<session$0.DraftTab[] | null>}
- */
-export function LoadDrafts() {
-    return $Call.ByID(575605256);
-}
-
-/**
  * ReportConnIssue 连接健康检查异常：推送事件（保持连接对象，允许前端重连）。
  * @param {session$0.ConnKey} key
  * @param {string} message
@@ -64,15 +56,6 @@ export function LoadDrafts() {
  */
 export function ReportConnIssue(key, message) {
     return $Call.ByID(2761649023, key, message);
-}
-
-/**
- * SaveDrafts 保存标签页草稿（F-E10）。
- * @param {session$0.DraftTab[] | null} tabs
- * @returns {$CancellablePromise<void>}
- */
-export function SaveDrafts(tabs) {
-    return $Call.ByID(2285856561, tabs);
 }
 
 /**

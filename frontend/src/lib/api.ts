@@ -13,7 +13,7 @@ import type {
   BrowseRequest, BrowseResult, CompletionMeta, ConnInput, ConnView, ExportObject,
   GrantFilter, GrantPage, PermissionSummary, RoleInfo,
   CsvExportRequest, CsvImportRequest, CsvImportReport, CsvPreview, CsvPreviewRequest,
-  DatabaseInfo, DatabaseProperties, DraftTab, ExecRequest,
+  DatabaseInfo, DatabaseProperties, ExecRequest,
   ExecResultSummary, ExplainRoot, ExportRequest, FileFilter,
   GridFilter, ImportPreview, ImportReport, RiskCheckResult,
   PageQueryRequest, PageQueryResult, SearchObject, SessionInfo, Settings, TableChangePreview,
@@ -178,8 +178,6 @@ export const api = {
   saveSettings: (s: Settings): Promise<Settings> =>
     appService.SaveSettings(s) as unknown as Promise<Settings>,
   formatSQL: (sql: string): Promise<string> => appService.FormatSQL(sql),
-  saveDrafts: (tabs: DraftTab[]): Promise<void> => appService.SaveDrafts(tabs as never),
-  loadDrafts: (): Promise<DraftTab[]> => appService.LoadDrafts() as unknown as Promise<DraftTab[]>,
 };
 
 function normalizeConnInput(input: ConnInput): unknown {

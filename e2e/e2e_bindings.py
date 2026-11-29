@@ -255,14 +255,6 @@ def main():
     fmt = call("app", "FormatSQL", method_id_of("app", "FormatSQL"), ["select a,b from t where x=1"])
     check("FormatSQL", "SELECT" in fmt and "\nFROM" in fmt, repr(fmt))
 
-    # ---- 草稿 ----
-    ld = call("app", "SaveDrafts", method_id_of("app", "SaveDrafts"),
-              [[{"id": "t1", "title": "草稿", "connId": conn_id, "database": "postgres",
-                 "content": "SELECT 'draft';", "active": True, "order": 0}]])
-    check("SaveDrafts", ld in (None, {}, ""), str(ld))
-    ld = call("app", "LoadDrafts", method_id_of("app", "LoadDrafts"), [])
-    check("LoadDrafts 往返", isinstance(ld, list) and len(ld) == 1 and ld[0]["content"] == "SELECT 'draft';", str(ld)[:150])
-
     # ---- 设置 ----
     st = call("app", "GetSettings", method_id_of("app", "GetSettings"), [])
     check("GetSettings 可读取", st.get("pageSize", 0) >= 100 and st.get("theme") in ("light", "dark", "system"), str(st))

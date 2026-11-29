@@ -175,8 +175,6 @@
         if (v !== tab.content) {
           tab.content = v;
           tab.dirty = true;
-          const { scheduleSaveDrafts } = require_stores();
-          scheduleSaveDrafts();
         }
       }
     });
@@ -246,15 +244,6 @@
     window.addEventListener('pgpilot:theme-changed', applyTheme);
     window.addEventListener('pgpilot:schema-changed', invalidateMeta);
   });
-
-  // 从 stores 拿草稿调度（避免循环依赖的轻量方式）。
-  function require_stores() {
-    return {
-      scheduleSaveDrafts: () => {
-        void import('../stores/tabs.svelte').then((m) => m.scheduleSaveDrafts());
-      },
-    };
-  }
 
   async function getMeta(): Promise<CompletionTable[] | null> {
     const sess = tab.session;
