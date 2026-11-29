@@ -35,3 +35,12 @@ export function OpenFileDialog(title, filters) {
 export function SaveFileDialog(title, defaultName, filters) {
     return $Call.ByID(2983823823, title, defaultName, filters);
 }
+
+/**
+ * SelectDirectoryDialog 选择保存文件夹。取消返回空串。
+ * @param {string} title
+ * @returns {$CancellablePromise<string>}
+ */
+export function SelectDirectoryDialog(title) {
+    return $Call.ByID(2831324207, title);
+}

@@ -164,6 +164,8 @@ export const api = {
     dialogService.OpenFileDialog(title, filters as never) as unknown as Promise<string>,
   saveFileDialog: (title: string, defaultName: string, filters: FileFilter[] = []): Promise<string> =>
     dialogService.SaveFileDialog(title, defaultName, filters as never) as unknown as Promise<string>,
+  selectDirectory: (title: string): Promise<string> =>
+    dialogService.SelectDirectoryDialog(title) as unknown as Promise<string>,
 
   // 应用
   settings: (): Promise<Settings> => appService.GetSettings() as unknown as Promise<Settings>,

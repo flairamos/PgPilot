@@ -241,6 +241,7 @@ const run = async () => {
   await page.locator('.transfer-tabs button', { hasText: 'CSV 文件' }).click();
   await page.waitForTimeout(200);
   ok('CSV 导出对话框', (await page.locator('.transfer-dialog').count()) === 1);
+  ok('导出文件夹选择入口', (await page.locator('.transfer-dialog button', { hasText: '文件夹' }).count()) >= 1);
   const schemaInput = page.locator('.transfer-dialog input[placeholder="public"]');
   if ((await schemaInput.count()) > 0) await schemaInput.fill('public');
   const tableInput = page.locator('.transfer-dialog input[placeholder="请填写目标表"]');

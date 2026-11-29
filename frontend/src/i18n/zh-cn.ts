@@ -282,6 +282,8 @@ export const zh = {
   // 导出/导入
   io: {
     exportTitle: '导出 SQL 文件',
+    chooseFolder: '文件夹…',
+    chooseFolderTitle: '选择保存文件夹',
     importTitle: '导入 SQL 文件',
     includeCreateTable: '前置 CREATE TABLE 语句',
     batchRows: '每条 INSERT 行数',

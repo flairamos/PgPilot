@@ -149,8 +149,29 @@
 
   async function chooseSavePath(ext: 'sql' | 'csv') {
     const name = table ? `${table}.${ext}` : `export.${ext}`;
-    const p = await api.saveFileDialog(ext === 'csv' ? i.io.csvExportTitle : i.io.exportTitle, name, fileFilters(ext));
-    if (p) filePath = p;
+    try {
+      const p = await api.saveFileDialog(ext === 'csv' ? i.io.csvExportTitle : i.io.exportTitle, name, fileFilters(ext));
+      if (p) filePath = p;
+    } catch (e) {
+      toast('error', errText(e), 6000);
+    }
+  }
+
+  // 文件夹选择：原生保存框主要用于“文件名 + 文件夹”一次完成；
+  // Windows 上部分环境下保存框无法浏览目录，因此提供独立的文件夹入口。
+  async function chooseSaveFolder(ext: 'sql' | 'csv') {
+    try {
+      const dir = await api.selectDirectory(i.io.chooseFolderTitle);
+      if (!dir) return;
+      const sep = dir.includes('\\') ? '\\' : '/';
+      const base = filePath.trim().split(/[\\/]/).pop()?.trim() ?? '';
+      let name = base;
+      if (!name) name = table ? `${table}.${ext}` : `export.${ext}`;
+      else if (!/\.[a-z0-9]+$/i.test(name)) name += `.${ext}`;
+      filePath = dir.replace(/[\\/]+$/, '') + sep + name;
+    } catch (e) {
+      toast('error', errText(e), 6000);
+    }
   }
 
   async function chooseSQLImportPath() {
@@ -443,9 +464,10 @@
             </span>
           </div>
           <label>目标文件</label>
-          <div style="display:flex;gap:6px">
-            <input bind:value={filePath} placeholder="选择保存路径…" style="flex:1" />
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <input bind:value={filePath} placeholder="选择保存路径…" style="flex:1;min-width:220px" />
             <button onclick={() => void chooseSavePath('sql')}>浏览…</button>
+            <button onclick={() => void chooseSaveFolder('sql')} title={i.io.chooseFolderTitle}>{i.io.chooseFolder}</button>
           </div>
         {/if}
 
@@ -476,9 +498,10 @@
             {i.io.formulaSafe}
           </label>
           <label>目标文件</label>
-          <div style="display:flex;gap:6px">
-            <input bind:value={filePath} placeholder="选择保存路径…" style="flex:1" />
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <input bind:value={filePath} placeholder="选择保存路径…" style="flex:1;min-width:220px" />
             <button onclick={() => void chooseSavePath('csv')}>浏览…</button>
+            <button onclick={() => void chooseSaveFolder('csv')} title={i.io.chooseFolderTitle}>{i.io.chooseFolder}</button>
           </div>
         {/if}
 

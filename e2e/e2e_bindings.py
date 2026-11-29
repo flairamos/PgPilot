@@ -277,6 +277,12 @@ def main():
     call("app", "SaveSettings", method_id_of("app", "SaveSettings"),
          [dict(st_sys, showSystemSchemas=False)])
 
+    # ---- 文件对话框服务（server 模式下无原生窗口，调用应返回空串而不是报错） ----
+    dir_pick = call("dialogservice", "SelectDirectoryDialog", mid("dialogservice", "SelectDirectoryDialog"),
+                    ["选择保存文件夹"])
+    check("SelectDirectoryDialog 可调用", isinstance(dir_pick, str)
+          or "server mode" in str(dir_pick), repr(dir_pick))
+
     # ---- 导出/导入（经服务，文件对话框在 UI 层） ----
     exp_path = "/tmp/pgpilot_e2e_export.sql"
     exp = call("exportservice", "Export", mid("exportservice", "Export"),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/pgpilot/pgpilot/internal/session"
@@ -46,12 +47,33 @@ func (s *DialogService) SaveFileDialog(title, defaultName string, filters []File
 	if app == nil {
 		return "", errors.New("application not ready")
 	}
-	dialog := app.Dialog.SaveFile().SetMessage(title + "\n" + defaultName)
+	// 必须同时设置默认文件名；只写 Message 时 Windows 保存框文件名可能为空，
+	// 用户会误以为只能手输路径。设置主目录也确保保存框从一个可浏览的目录开始。
+	dialog := app.Dialog.SaveFile().SetMessage(title).SetFilename(defaultName)
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dialog = dialog.SetDirectory(home)
+	}
 	if len(filters) == 0 {
 		dialog = dialog.AddFilter("SQL 文件", "*.sql")
 	}
 	for _, f := range filters {
 		dialog = dialog.AddFilter(f.Name, f.Pattern)
+	}
+	return dialog.PromptForSingleSelection()
+}
+
+// SelectDirectoryDialog 选择保存文件夹。取消返回空串。
+func (s *DialogService) SelectDirectoryDialog(title string) (string, error) {
+	app := s.a.appInstance()
+	if app == nil {
+		return "", errors.New("application not ready")
+	}
+	dialog := app.Dialog.OpenFile().
+		CanChooseFiles(false).
+		CanChooseDirectories(true).
+		SetTitle(title)
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dialog = dialog.SetDirectory(home)
 	}
 	return dialog.PromptForSingleSelection()
 }
